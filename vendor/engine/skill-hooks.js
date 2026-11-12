@@ -253,6 +253,8 @@ export function createSkillHooks(ctx) {
         equip_lost: [],
         card_used: [],
         peach_save: [],
+        // Phase 9：濒死（目前没有内置技能占用，全部留给外部武将包）。
+        dying: [],
         discard_phase_start: [],
         // Phase 8：结束阶段（目前没有内置技能占用，全部留给外部武将包）。
         end_phase_start: [],

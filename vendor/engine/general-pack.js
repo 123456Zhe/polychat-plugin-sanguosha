@@ -229,6 +229,7 @@ const parseDeclarativeSkill = (raw, fallbackId, namespacedId) => {
         ...(isString(obj.label) ? { label: obj.label } : {}),
         ...("rules" in obj ? { rules: validateRules(obj.rules, `${fallbackId}.skill.json`) } : {}),
         ...("conversions" in obj ? { conversions: parseConversions(obj.conversions, `${fallbackId}.skill.json`) } : {}),
+        ...(typeof obj.globalHook === "boolean" ? { globalHook: obj.globalHook } : {}),
     };
 };
 const parseCodeSkill = (mod, fallbackId, namespacedId) => {
@@ -267,6 +268,16 @@ const parseCodeSkill = (mod, fallbackId, namespacedId) => {
         ...(typeof obj.play === "function" ? { play: obj.play } : {}),
         ...(typeof obj.handLimit === "function" ? { handLimit: obj.handLimit } : {}),
         ...(typeof obj.onTrigger === "object" && obj.onTrigger !== null ? { onTrigger: obj.onTrigger } : {}),
+        // 注意：parse 重建对象时必须逐字段复制——2026-11-12 漏抄这三项，致 Phase 8 三个接口
+        // （矢志门控/灭吴扣费/武库与挽危的 globalHook）在真实加载路径上全部静默失效，
+        // 而 conversions.test.ts 因绕开 loader 直接注册模块，始终没测出来。见 general-pack.test.ts 回归测试。
+        ...(typeof obj.canUseConversion === "function"
+            ? { canUseConversion: obj.canUseConversion }
+            : {}),
+        ...(typeof obj.onConversionUsed === "function"
+            ? { onConversionUsed: obj.onConversionUsed }
+            : {}),
+        ...(typeof obj.globalHook === "boolean" ? { globalHook: obj.globalHook } : {}),
     };
     return entry;
 };

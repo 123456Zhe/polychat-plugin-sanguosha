@@ -23,6 +23,16 @@ export function isSkillUsed(ctx, playerId, skill) {
     }
     return state.has(skill);
 }
+/** Phase 9：记一次"本轮已用过该技能"（与 `markSkillUsed` 的每回合口径对应）。 */
+export function markSkillUsedThisRound(ctx, playerId, skill) {
+    const state = ctx.skillUsedThisRound.get(playerId) ?? new Set();
+    state.add(skill);
+    ctx.skillUsedThisRound.set(playerId, state);
+}
+/** Phase 9：查"本轮是否已用过该技能"。 */
+export function isSkillUsedThisRound(ctx, playerId, skill) {
+    return ctx.skillUsedThisRound.get(playerId)?.has(skill) ?? false;
+}
 export function getTurnSkillCount(ctx, playerId, skill) {
     return ctx.skillCountsThisTurn.get(playerId)?.get(skill) ?? 0;
 }
