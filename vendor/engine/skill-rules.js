@@ -66,9 +66,62 @@ export function sumActivatedRules(player, key, isUsed) {
     return total;
 }
 /**
+ * Phase 11：合并一名玩家本回合内登记的全部 `SlashBonus`（数值求和、布尔 OR、谓词 OR）。
+ * 无加成时返回空对象（各字段缺省即"无效果"，调用方按 `??` 取默认值）。
+ */
+export function mergeSlashBonus(bonuses) {
+    const merged = {};
+    const predicates = [
+        { key: "ignoreDistanceIf", fns: [] },
+        { key: "uncountedIf", fns: [] },
+        { key: "unrespondableIf", fns: [] },
+    ];
+    for (const bonus of bonuses) {
+        if (typeof bonus.extraUses === "number") {
+            merged.extraUses = (merged.extraUses ?? 0) + bonus.extraUses;
+        }
+        if (typeof bonus.extraTargets === "number") {
+            merged.extraTargets = (merged.extraTargets ?? 0) + bonus.extraTargets;
+        }
+        if (bonus.ignoreDistance) {
+            merged.ignoreDistance = true;
+        }
+        if (bonus.unrespondable) {
+            merged.unrespondable = true;
+        }
+        for (const entry of predicates) {
+            const fn = bonus[entry.key];
+            if (typeof fn === "function") {
+                entry.fns.push(fn);
+            }
+        }
+    }
+    for (const entry of predicates) {
+        if (entry.fns.length > 0) {
+            const fns = entry.fns;
+            merged[entry.key] = (card) => fns.some((fn) => fn(card));
+        }
+    }
+    return merged;
+}
+/** Phase 11：某张杀是否享受"无距离限制"（静态 OR + 谓词 OR；无实体牌的杀只看静态项）。 */
+export function slashIgnoresDistance(bonus, card) {
+    return bonus.ignoreDistance === true || bonus.ignoreDistanceIf?.(card) === true;
+}
+/** Phase 11：某张杀是否"不计入使用次数"。 */
+export function slashIsUncounted(bonus, card) {
+    return bonus.uncountedIf?.(card) === true;
+}
+/** Phase 11：某张杀是否"不可被响应"。 */
+export function slashIsUnrespondable(bonus, card) {
+    return bonus.unrespondable === true || bonus.unrespondableIf?.(card) === true;
+}
+/**
  * 手牌上限（默认 = 当前体力值 + `rules.handLimitDelta` 之和 + 代码技能的 `handLimit(player)`，下限 0）。
  * 纯函数：只读 `player.hp` 与 `player.skills`，因此引擎与 UI（`render-lines.ts`）能对同一份快照算出同一个数。
  * 弃牌阶段的"该弃几张"必须统一走它，别再写 `player.hand.length - player.hp`。
+ * Phase 11：再加 `player.handLimitDeltaExtra`（流矢等"令目标手牌上限 -1"的按目标修正，
+ * 存在玩家对象上，快照直接携带，因此 UI 与引擎一致）。
  */
 export function getHandLimit(player) {
     let delta = getSkillRules(player).handLimitDelta;
@@ -79,6 +132,7 @@ export function getHandLimit(player) {
             delta += computed;
         }
     }
+    delta += player.handLimitDeltaExtra ?? 0;
     return Math.max(0, player.hp + delta);
 }
 /** 目标免疫：命中任一技能的 targetImmunity.cards，且满足 requireEmptyHand 条件（空城需空手）。 */
@@ -115,4 +169,65 @@ export function findSkillWithBooleanRule(player, key) {
         }
     }
     return null;
+}
+/**
+ * 引擎派生的公开状态（与包技能登记的状态合并后进快照 `statuses`）。
+ * 纯函数：只读 player 与入参，`getSnapshot` 高频调用也无副作用。
+ * 谓词型杀加成（ignoreDistanceIf 等）无法预知对哪张杀生效，label 标注"条件"。
+ * 手牌上限修正只报 `handLimitDeltaExtra`（流矢这类按目标修正）；
+ * 技能静态修正（绝境等）已体现在快照 `handLimit` 数值里，不重复报。
+ */
+export function buildDerivedStatuses(player, input) {
+    const statuses = [];
+    if (input.wineBuff) {
+        statuses.push({ key: "engine:wine", label: "酒·杀伤害+1" });
+    }
+    if (input.slashBanned) {
+        statuses.push({ key: "engine:slash-banned", label: "本回合禁杀" });
+    }
+    if (input.cannotTargetOthers) {
+        statuses.push({ key: "engine:cannot-target-others", label: "本回合禁指定他人" });
+    }
+    const bonus = mergeSlashBonus(input.slashBonuses);
+    if ((bonus.extraUses ?? 0) !== 0) {
+        statuses.push({ key: "engine:slash-extra-uses", label: `杀次数+${bonus.extraUses}` });
+    }
+    if (bonus.ignoreDistance) {
+        statuses.push({ key: "engine:slash-ignore-distance", label: "杀无距离" });
+    }
+    else if (bonus.ignoreDistanceIf) {
+        statuses.push({ key: "engine:slash-ignore-distance", label: "杀无距离（条件）" });
+    }
+    if (bonus.unrespondable) {
+        statuses.push({ key: "engine:slash-unrespondable", label: "杀不可闪" });
+    }
+    else if (bonus.unrespondableIf) {
+        statuses.push({ key: "engine:slash-unrespondable", label: "杀不可闪（条件）" });
+    }
+    if (bonus.uncountedIf) {
+        statuses.push({ key: "engine:slash-uncounted", label: "杀不计次数（条件）" });
+    }
+    if ((bonus.extraTargets ?? 0) !== 0) {
+        statuses.push({ key: "engine:slash-extra-targets", label: `杀额外目标+${bonus.extraTargets}` });
+    }
+    for (const override of input.distanceOverrides) {
+        statuses.push({
+            key: `engine:distance:${override.otherName}`,
+            label: `与${override.otherName}距离视为${override.distance}`,
+        });
+    }
+    if (input.skipDraw) {
+        statuses.push({ key: "engine:skip-draw", label: "跳过摸牌阶段" });
+    }
+    if (input.skipPlay) {
+        statuses.push({ key: "engine:skip-play", label: "跳过出牌阶段" });
+    }
+    const delta = player.handLimitDeltaExtra ?? 0;
+    if (delta !== 0) {
+        statuses.push({
+            key: "engine:hand-limit-delta",
+            label: `手牌上限${delta > 0 ? "+" : ""}${delta}`,
+        });
+    }
+    return statuses;
 }

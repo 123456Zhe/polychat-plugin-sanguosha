@@ -1,25 +1,21 @@
-import { CardType, CARD_LIBRARY_SUMMARY, createDeck, shuffle } from "./cards.js";
-import { attributeDamageKind, cardNeedsTarget as cardNeedsTargetImpl, describeCard, hasRemovableCard as cardUtilsHasRemovableCard, isDelayedTrickCard as isDelayedTrickCardImpl, isDistanceOneTrickCard, isEquipCard as isEquipCardImpl, isNonDelayedTrickCard as isNonDelayedTrickCardImpl, isSlashCard as isSlashCardImpl, matchesConversionFilter, responseKindToCardType, slashKindOf, } from "./card-utils.js";
-import { pickBestAiAction, pickBestTarget, } from "./ai-heuristics.js";
+import { CARD_LIBRARY_SUMMARY } from "./cards.js";
+import { cardNeedsTarget as cardNeedsTargetImpl, hasRemovableCard as cardUtilsHasRemovableCard, isDelayedTrickCard as isDelayedTrickCardImpl, isEquipCard as isEquipCardImpl, isNonDelayedTrickCard as isNonDelayedTrickCardImpl, isSlashCard as isSlashCardImpl, } from "./card-utils.js";
 import { buildRoleList, getAiName, getRoleDistribution, GENERAL_LIBRARY, pickRandomUnusedGeneral, resolveGeneralByName, } from "./generals.js";
-import { canReachForDistanceOneTrick as canReachForDistanceOneTrickImpl, canReachForSlash as canReachForSlashImpl, createCard as createCardImpl, discardSelfCards as discardSelfCardsImpl, discardWoodenOxStoredCards as discardWoodenOxStoredCardsImpl, expandSlashTargets as expandSlashTargetsImpl, onLoseEquip as onLoseEquipImpl, removeRandomCardFromPlayer as removeRandomCardFromPlayerImpl, resolveArrowRain as resolveArrowRainImpl, resolveBarbarian as resolveBarbarianImpl, resolveCollateral as resolveCollateralImpl, resolveDeaths as resolveDeathsImpl, resolveDelayedJudgments as resolveDelayedJudgmentsImpl, resolveDelayedTrick as resolveDelayedTrickImpl, resolveDismantle as resolveDismantleImpl, resolveDuel as resolveDuelImpl, resolveEquip as resolveEquipImpl, resolveFireAttack as resolveFireAttackImpl, resolveHarvest as resolveHarvestImpl, resolveIronChain as resolveIronChainImpl, resolvePeachGarden as resolvePeachGardenImpl, resolveSingleDelayedJudgment as resolveSingleDelayedJudgmentImpl, resolveSlash as resolveSlashImpl, resolveSnatch as resolveSnatchImpl, resolveWinner as resolveWinnerImpl, tryNegateGlobal as tryNegateGlobalImpl, } from "./resolve.js";
+import { canReachForDistanceOneTrick as canReachForDistanceOneTrickImpl, canReachForSlash as canReachForSlashImpl, computeDistance as computeDistanceImpl, createCard as createCardImpl, discardSelfCards as discardSelfCardsImpl, expandSlashTargets as expandSlashTargetsImpl, getAttackRange as getAttackRangeImpl, getPlayerKingdom as getPlayerKingdomImpl, removeRandomCardFromPlayer as removeRandomCardFromPlayerImpl, resolveArrowRain as resolveArrowRainImpl, resolveBarbarian as resolveBarbarianImpl, resolveCollateral as resolveCollateralImpl, resolveDeaths as resolveDeathsImpl, resolveDelayedJudgments as resolveDelayedJudgmentsImpl, resolveDelayedTrick as resolveDelayedTrickImpl, resolveDismantle as resolveDismantleImpl, resolveDuel as resolveDuelImpl, resolveEquip as resolveEquipImpl, resolveFireAttack as resolveFireAttackImpl, resolveHarvest as resolveHarvestImpl, resolveIronChain as resolveIronChainImpl, resolvePeachGarden as resolvePeachGardenImpl, resolveSingleDelayedJudgment as resolveSingleDelayedJudgmentImpl, resolveSlash as resolveSlashImpl, resolveSnatch as resolveSnatchImpl, resolveWinner as resolveWinnerImpl, tryNegateGlobal as tryNegateGlobalImpl, } from "./resolve.js";
 import { createSkillHooks } from "./skill-hooks.js";
-import { getPackSkill, getPackSkills } from "./skill-module.js";
-import { resolveSkillDescriptor } from "./skill-registry.js";
-import { findSkillWithBooleanRule, getHandLimit, getSkillRules, isImmuneTo } from "./skill-rules.js";
-import { canPlaySlashInTurn as canPlaySlashInTurnImpl, canUseAssault as canUseAssaultImpl, canUseFanJian as canUseFanJianImpl, canUseJieYin as canUseJieYinImpl, canUseKuRou as canUseKuRouImpl, canUseLiJian as canUseLiJianImpl, canUseQingNang as canUseQingNangImpl, canUseRenDe as canUseRenDeImpl, canUseZhiBa as canUseZhiBaImpl, canUseZhiHeng as canUseZhiHengImpl, getLordWithZhiBa as getLordWithZhiBaImpl, hasSkill as playerHasSkill, isSkillUsed as playerIsSkillUsed, isSkillUsedThisRound as playerIsSkillUsedThisRound, markSkillUsed as playerMarkSkillUsed, markSkillUsedThisRound as playerMarkSkillUsedThisRound, resetTurnSkillState as playerResetTurnSkillState, shouldActivateOptionalEffect as playerShouldActivateOptionalEffect, useSkillAction as useSkillActionImpl, } from "./skills.js";
-import { PlayerRole, SkillName, TurnPhase, } from "./types.js";
+import { buildDerivedStatuses, getHandLimit } from "./skill-rules.js";
+import { canPlaySlashInTurn as canPlaySlashInTurnImpl, canUseAssault as canUseAssaultImpl, canUseFanJian as canUseFanJianImpl, canUseJieYin as canUseJieYinImpl, canUseKuRou as canUseKuRouImpl, canUseLiJian as canUseLiJianImpl, canUseQingNang as canUseQingNangImpl, canUseRenDe as canUseRenDeImpl, canUseZhiBa as canUseZhiBaImpl, canUseZhiHeng as canUseZhiHengImpl, getLordWithZhiBa as getLordWithZhiBaImpl, hasSkill as playerHasSkill, isSkillUsed as playerIsSkillUsed, isSkillUsedThisRound as playerIsSkillUsedThisRound, markSkillUsed as playerMarkSkillUsed, markSkillUsedThisRound as playerMarkSkillUsedThisRound, noteSlashUsed as noteSlashUsedImpl, pindian as pindianImpl, resetTurnSkillState as playerResetTurnSkillState, shouldActivateOptionalEffect as playerShouldActivateOptionalEffect, useSkillAction as useSkillActionImpl, } from "./skills.js";
+import { SkillName, TurnPhase, } from "./types.js";
+import { initDefaultGame as initDefaultGameImpl, initNetworkGame as initNetworkGameImpl, normalizeInitOptions as normalizeInitOptionsImpl, createPlayer as createPlayerImpl, applyLordBonus as applyLordBonusImpl, } from "./game-setup.js";
+import { startTurn as startTurnImpl, endPlayPhase as endPlayPhaseImpl, shouldSkipDiscardPhase as shouldSkipDiscardPhaseImpl, finishTurn as finishTurnImpl, moveToNextPlayer as moveToNextPlayerImpl, advanceIfCurrentPlayerDead as advanceIfCurrentPlayerDeadImpl, } from "./turn-flow.js";
+import { drawCards as drawCardsImpl, discardCards as discardCardsImpl, drawCard as drawCardImpl, drawJudgmentCard as drawJudgmentCardImpl, discardFromPlayerHand as discardFromPlayerHandImpl, removeHandCardAt as removeHandCardAtImpl, checkLianYing as checkLianYingImpl, takeRandomHandCard as takeRandomHandCardImpl, drawTopCards as drawTopCardsImpl, peekTopCards as peekTopCardsImpl, peekBottomCards as peekBottomCardsImpl, drawBottomCards as drawBottomCardsImpl, placeCardsOnTop as placeCardsOnTopImpl, placeCardsOnBottom as placeCardsOnBottomImpl, giveCards as giveCardsImpl, healPlayer as healPlayerImpl, loseHp as loseHpImpl, emitSkillTrigger as emitSkillTriggerImpl, applyDamage as applyDamageImpl, isKongChengProtected as isKongChengProtectedImpl, damageCreditMap as damageCreditMapImpl, removeCardFromAllZones as removeCardFromAllZonesImpl, oxStoredTurnMap as oxStoredTurnMapImpl, canTakeStoredCard as canTakeStoredCardImpl, noteDamageSource as noteDamageSourceImpl, takeDamageSource as takeDamageSourceImpl, } from "./card-zones.js";
+import { buildAnyDiscardSources as buildAnyDiscardSourcesImpl, takeEquipSlot as takeEquipSlotImpl, requestFlexibleDiscard as requestFlexibleDiscardImpl, buildUsableSources as buildUsableSourcesImpl, peekUsableCard as peekUsableCardImpl, removeUsableCardBySourceId as removeUsableCardBySourceIdImpl, buildDodgeSources as buildDodgeSourcesImpl, buildSlashSources as buildSlashSourcesImpl, appendConversionSources as appendConversionSourcesImpl, buildNegateSources as buildNegateSourcesImpl, buildPeachSources as buildPeachSourcesImpl, buildResponseSources as buildResponseSourcesImpl, requestDiscardSelection as requestDiscardSelectionImpl, } from "./card-sources.js";
+import { decide as decideImpl, autoDecisionForDeadPlayer as autoDecisionForDeadPlayerImpl, autoDecision as autoDecisionImpl, consumeResponseCard as consumeResponseCardImpl, requestCardResponse as requestCardResponseImpl, canPlayerRespond as canPlayerRespondImpl, consumeSelectedResponse as consumeSelectedResponseImpl, consumePeachResponse as consumePeachResponseImpl, takePlayerResponseSelection as takePlayerResponseSelectionImpl, getPlayerResponseOptions as getPlayerResponseOptionsImpl, setPlayerResponseSelection as setPlayerResponseSelectionImpl, setPeachDecision as setPeachDecisionImpl, clearPeachDecisions as clearPeachDecisionsImpl, } from "./response-pipeline.js";
+import { getPlayableActions as getPlayableActionsImpl, canUseConversionNow as canUseConversionNowImpl, notifyConversionUsed as notifyConversionUsedImpl, appendConversionActions as appendConversionActionsImpl, playerConversions as playerConversionsImpl, responseConversions as responseConversionsImpl, validateConversionTarget as validateConversionTargetImpl, resolveConversionUse as resolveConversionUseImpl, findTargetsByCard as findTargetsByCardImpl, } from "./play-enumerate.js";
+import { playAction as playActionImpl, resolveUsedCard as resolveUsedCardImpl } from "./play-execute.js";
+import { runAITurn as runAITurnImpl, getBestAiDecision as getBestAiDecisionImpl, aiTurnSeenStatesSet as aiTurnSeenStatesSetImpl, buildAiTurnProgressKey as buildAiTurnProgressKeyImpl, noteAiTurnProgress as noteAiTurnProgressImpl, beginAiTurnProgress as beginAiTurnProgressImpl, } from "./ai-driver.js";
 export { TurnPhase, SkillName, PlayerRole } from "./types.js";
 export { GENERAL_LIBRARY } from "./generals.js";
-const drawCountPerTurn = 2;
-const defaultInitOptions = {
-    playerCount: 3,
-    aiCount: 2,
-    openingHandCount: 4,
-    humanName: "主公",
-    humanRole: PlayerRole.Lord,
-    humanGeneral: "孙策",
-};
 export class SanGuoGame {
     players;
     deck;
@@ -34,6 +30,16 @@ export class SanGuoGame {
     slashUsedThisTurn;
     /** 本回合是否"打出"过杀（响应决斗/南蛮等），与 `slashUsedThisTurn`（使用）分开计数。 */
     slashPlayedThisTurn;
+    /** Phase 11：本回合内各玩家已使用的【杀】次数（按玩家计；忠勇追杀等"他人回合内用杀"也要单独计数）。 */
+    slashUsedCountThisTurn;
+    /** Phase 11：本回合内各玩家登记的【杀】动态加成（天义/枪舞/诈降等；回合开始时清空）。 */
+    slashBonusThisTurn;
+    /** Phase 11：本回合内"距离视为指定值"的改写（奋迅；attackerId → targetId → 距离，双向存储）。 */
+    distanceOverrideThisTurn;
+    /** Phase 11：本回合内被禁"对其他角色使用牌"的玩家（自守第 1 版/雉盗）。 */
+    cannotTargetOthersThisTurn;
+    /** Phase 11：本回合内被禁使用【杀】的玩家（天义拼点落败）。 */
+    slashBannedThisTurn;
     /** 本回合已获得"下一张杀伤害+1"的玩家（酒方法Ⅰ） */
     wineBuffPlayerIds;
     /** 本回合已使用过酒（方法Ⅰ）的玩家，每回合限一次 */
@@ -45,6 +51,12 @@ export class SanGuoGame {
     skillUsedThisRound;
     skillCountsThisTurn;
     skillFlagsThisTurn;
+    /**
+     * 公开状态登记表（playerId → key → label）：包技能经 `setPublicStatus` 登记的
+     * 标记/计数/增伤等场上可见状态，快照 `statuses` 的一半来源（另一半是引擎派生）。
+     * 按 playerId 存，建局时必须清空——新局玩家 id 可能复用，残留会串局误导。
+     */
+    publicStatuses;
     skillHooks;
     responsePolicyByPlayer;
     responseSelectionByPlayer;
@@ -85,6 +97,11 @@ export class SanGuoGame {
         this.phase = TurnPhase.Draw;
         this.slashUsedThisTurn = false;
         this.slashPlayedThisTurn = false;
+        this.slashUsedCountThisTurn = new Map();
+        this.slashBonusThisTurn = new Map();
+        this.distanceOverrideThisTurn = new Map();
+        this.cannotTargetOthersThisTurn = new Set();
+        this.slashBannedThisTurn = new Set();
         this.wineBuffPlayerIds = new Set();
         this.wineUsedPlayerIds = new Set();
         this.winner = null;
@@ -92,6 +109,7 @@ export class SanGuoGame {
         this.skillUsedThisRound = new Map();
         this.skillCountsThisTurn = new Map();
         this.skillFlagsThisTurn = new Map();
+        this.publicStatuses = new Map();
         this.skillHooks = createSkillHooks(this);
         this.responsePolicyByPlayer = new Map();
         this.responseSelectionByPlayer = new Map();
@@ -107,133 +125,59 @@ export class SanGuoGame {
         this.pendingTurnEndPlayer = null;
     }
     async initDefaultGame(options = {}) {
-        const initOptions = this.normalizeInitOptions(options);
-        const roleList = this.buildRoleList(initOptions.playerCount);
-        const distribution = this.getRoleDistribution(roleList);
-        const humanRole = roleList.includes(initOptions.humanRole) ? initOptions.humanRole : PlayerRole.Lord;
-        const humanGeneralDefinition = this.resolveGeneralByName(initOptions.humanGeneral);
-        const rolePool = [...roleList];
-        const humanRoleIndex = rolePool.indexOf(humanRole);
-        if (humanRoleIndex >= 0) {
-            rolePool.splice(humanRoleIndex, 1);
-        }
-        this.players = [this.createPlayer("human", initOptions.humanName, false, humanGeneralDefinition, humanRole)];
-        const usedGeneralNames = new Set([humanGeneralDefinition.name]);
-        for (let i = 0; i < rolePool.length; i += 1) {
-            const role = rolePool[i] ?? PlayerRole.Rebel;
-            const general = this.pickRandomUnusedGeneral(usedGeneralNames);
-            usedGeneralNames.add(general.name);
-            this.players.push(this.createPlayer(`ai-${i + 1}`, `玩家${this.getAiName(i)}`, true, general, role));
-        }
-        this.applyLordBonus();
-        this.deck = shuffle(createDeck(), this.rng);
-        this.discardPile = [];
-        this.currentPlayerIndex = this.players.findIndex((player) => player.role === PlayerRole.Lord && player.alive);
-        if (this.currentPlayerIndex < 0) {
-            this.currentPlayerIndex = 0;
-        }
-        this.turn = 1;
-        this.round = 1;
-        this.roundStartIndex = this.currentPlayerIndex;
-        this.phase = TurnPhase.Draw;
-        this.winner = null;
-        this.slashUsedThisTurn = false;
-        this.slashPlayedThisTurn = false;
-        this.wineBuffPlayerIds = new Set();
-        this.wineUsedPlayerIds = new Set();
-        this.skillUsedThisTurn = new Map();
-        this.skillUsedThisRound = new Map();
-        this.skillCountsThisTurn = new Map();
-        this.skillFlagsThisTurn = new Map();
-        this.responsePolicyByPlayer.clear();
-        this.responseSelectionByPlayer.clear();
-        this.optionalEffectDecisions.clear();
-        const logs = [
-            `对局开始：${initOptions.playerCount} 人局`,
-            `身份配比：反贼${distribution.rebel} 忠臣${distribution.loyalist} 内奸${distribution.traitor}`,
-            `你的身份：${humanRole}`,
-            `你的武将：${humanGeneralDefinition.name}`,
-            `初始手牌：每人 ${initOptions.openingHandCount} 张`,
-            "发牌中...",
-        ];
-        for (const player of this.players) {
-            const drawn = this.drawCards(player.id, initOptions.openingHandCount);
-            logs.push(`${player.name}[${player.general}] 获得 ${drawn} 张手牌`);
-        }
-        logs.push(...(await this.startTurn()));
-        return logs;
+        return initDefaultGameImpl(this, options);
     }
     async initNetworkGame(playerConfigs, openingHandCount = 4, startImmediately = true) {
-        if (playerConfigs.length < 2 || playerConfigs.length > 6) {
-            throw new Error("联机人数必须在 2 到 6 人之间");
-        }
-        const ids = new Set(playerConfigs.map((player) => player.id));
-        if (ids.size !== playerConfigs.length) {
-            throw new Error("联机玩家 ID 不能重复");
-        }
-        const roles = this.buildRoleList(playerConfigs.length);
-        const shuffledRoles = shuffle(roles, this.rng);
-        const usedGeneralNames = new Set();
-        // 调试指定武将：按座位顺序先到先得，随机分配永远优先让位于显式指定；
-        // 未知武将/被重复指定一律报错，绝不静默换人（否则玩家以为选上了实际没生效）。
-        const pickGeneralFor = (config, index) => {
-            if (config.general === undefined) {
-                return this.pickRandomUnusedGeneral(usedGeneralNames);
+        return initNetworkGameImpl(this, playerConfigs, openingHandCount, startImmediately);
+    }
+    /**
+     * 登记/更新/清除一名玩家的公开状态（包技能 ctx 能力，见 docs/generals-pack-api.md）。
+     * 同 key 覆盖旧 label；label 传 null 清除该 key。状态失效（回合结束/标记耗尽/
+     * 觉醒完成等）时登记方必须主动清除，否则会一直挂在三端界面上误导玩家。
+     * 只影响快照展示，不参与任何结算判定——结算真相仍在技能自己的状态里。
+     * key 与引擎派生状态相同（如 "engine:hand-limit-delta"）时，登记的 label 覆盖派生 label。
+     */
+    setPublicStatus(player, key, label) {
+        if (label === null) {
+            const own = this.publicStatuses.get(player.id);
+            own?.delete(key);
+            if (own && own.size === 0) {
+                this.publicStatuses.delete(player.id);
             }
-            const general = this.resolveGeneralByName(config.general);
-            if (usedGeneralNames.has(general.name)) {
-                throw new Error(`联机建局失败：武将「${general.name}」被指定了多次（座位 ${index + 1}：${config.name}）`);
-            }
-            return general;
-        };
-        this.players = playerConfigs.map((config, index) => {
-            const general = pickGeneralFor(config, index);
-            usedGeneralNames.add(general.name);
-            return this.createPlayer(config.id, config.name, config.isAI ?? false, general, shuffledRoles[index] ?? PlayerRole.Rebel);
-        });
-        this.applyLordBonus();
-        this.deck = shuffle(createDeck(), this.rng);
-        this.discardPile = [];
-        this.currentPlayerIndex = this.players.findIndex((player) => player.role === PlayerRole.Lord);
-        this.currentPlayerIndex = Math.max(0, this.currentPlayerIndex);
-        this.turn = 1;
-        this.round = 1;
-        this.roundStartIndex = this.currentPlayerIndex;
-        this.phase = TurnPhase.Draw;
-        this.winner = null;
-        this.slashUsedThisTurn = false;
-        this.slashPlayedThisTurn = false;
-        this.wineBuffPlayerIds = new Set();
-        this.wineUsedPlayerIds = new Set();
-        this.skillUsedThisTurn = new Map();
-        this.skillUsedThisRound = new Map();
-        this.skillCountsThisTurn = new Map();
-        this.skillFlagsThisTurn = new Map();
-        this.responsePolicyByPlayer.clear();
-        this.responseSelectionByPlayer.clear();
-        this.optionalEffectDecisions.clear();
-        const handCount = Math.min(6, Math.max(3, Math.floor(openingHandCount)));
-        const logs = [`联机对局开始：${playerConfigs.length} 人局`, `初始手牌：每人 ${handCount} 张`];
-        this.staged = true;
-        this.pendingNextTurn = false;
-        this.pendingTurnEndPlayer = null;
-        for (const player of this.players) {
-            const drawn = this.drawCards(player.id, handCount);
-            logs.push(`${player.name}[${player.general}] 获得 ${drawn} 张手牌`);
+            return;
         }
-        if (startImmediately)
-            logs.push(...(await this.startTurn()));
-        return logs;
+        const own = this.publicStatuses.get(player.id) ?? new Map();
+        own.set(key, label);
+        this.publicStatuses.set(player.id, own);
     }
     getSnapshot() {
+        const nameById = new Map(this.players.map((player) => [player.id, player.name]));
         return {
             turn: this.turn,
+            round: this.round,
             currentPlayerId: this.players.length > 0 ? this.currentPlayer.id : "",
             phase: this.phase,
-            players: this.players.map((player) => ({
-                ...player,
-                hand: [...player.hand],
-            })),
+            players: this.players.map((player) => {
+                const registered = [...(this.publicStatuses.get(player.id) ?? [])].map(([key, label]) => ({ key, label }));
+                const derived = buildDerivedStatuses(player, {
+                    wineBuff: this.wineBuffPlayerIds.has(player.id),
+                    slashBanned: this.slashBannedThisTurn.has(player.id),
+                    cannotTargetOthers: this.cannotTargetOthersThisTurn.has(player.id),
+                    slashBonuses: this.slashBonusThisTurn.get(player.id) ?? [],
+                    distanceOverrides: [...(this.distanceOverrideThisTurn.get(player.id) ?? [])].map(([otherId, distance]) => ({ otherName: nameById.get(otherId) ?? otherId, distance })),
+                    skipDraw: this.skipDrawPhase === player.id,
+                    skipPlay: this.skipPlayPhase === player.id,
+                });
+                return {
+                    ...player,
+                    hand: [...player.hand],
+                    // 同 key 时登记状态覆盖引擎派生（如流矢登记 label 带来源，覆盖通用的手牌上限修正）。
+                    statuses: [...registered, ...derived.filter((item) => !registered.some((own) => own.key === item.key))],
+                    handLimit: getHandLimit(player),
+                    usedSkillsThisTurn: [...(this.skillUsedThisTurn.get(player.id) ?? [])],
+                    usedSkillsThisRound: [...(this.skillUsedThisRound.get(player.id) ?? [])],
+                };
+            }),
             winner: this.winner,
             gameOver: this.winner !== null,
             slashUsed: this.slashUsedThisTurn,
@@ -290,503 +234,28 @@ export class SanGuoGame {
         };
     }
     getPlayableActions(playerId) {
-        if (this.winner !== null) {
-            return [];
-        }
-        const player = this.mustGetPlayer(playerId);
-        if (!player.alive || player.id !== this.currentPlayer.id || this.phase !== TurnPhase.Play) {
-            return [];
-        }
-        const actions = [];
-        const canPlaySlash = this.canPlaySlashInTurn(player);
-        player.hand.forEach((card, cardIndex) => {
-            if (card.type === CardType.Dodge || card.type === CardType.Negate) {
-                return;
-            }
-            if (this.isSlashCard(card.type) && !canPlaySlash) {
-                return;
-            }
-            if (card.type === CardType.Peach && player.hp >= player.maxHp) {
-                return;
-            }
-            if (card.type === CardType.Lightning && player.delayedTricks.some((t) => t.cardType === CardType.Lightning)) {
-                return;
-            }
-            // 酒方法Ⅰ：每回合限用一次
-            if (card.type === CardType.Wine && this.wineUsedPlayerIds.has(player.id)) {
-                return;
-            }
-            const targets = this.findTargetsByCard(player.id, card.type);
-            if (this.cardNeedsTarget(card.type) && targets.length === 0) {
-                return;
-            }
-            actions.push({
-                type: "play",
-                cardIndex,
-                label: `使用 ${card.type}`,
-                requiresTarget: this.cardNeedsTarget(card.type),
-                targets,
-                // 顺手牵羊/过河拆桥结算时需要从目标处选一张牌，其他牌不需要
-                needsTargetCard: card.type === CardType.Snatch || card.type === CardType.Dismantle,
-            });
-            // 铁索连环可重铸：弃置并摸一张
-            if (card.type === CardType.IronChain) {
-                actions.push({
-                    type: "play",
-                    cardIndex: -500 - cardIndex,
-                    label: `重铸 ${card.type}（弃置并摸1张牌）`,
-                    requiresTarget: false,
-                    targets: [],
-                    needsTargetCard: false,
-                });
-            }
-        });
-        if (canPlaySlash && this.hasSkill(player, SkillName.LongDan)) {
-            player.hand.forEach((card, cardIndex) => {
-                if (card.type !== CardType.Dodge) {
-                    return;
-                }
-                const targets = this.findTargetsByCard(player.id, CardType.Slash);
-                if (targets.length === 0) {
-                    return;
-                }
-                actions.push({
-                    type: "play",
-                    cardIndex: -200 - cardIndex,
-                    label: `使用 龙胆（将${CardType.Dodge}当${CardType.Slash}）`,
-                    requiresTarget: true,
-                    targets,
-                });
-            });
-        }
-        if (canPlaySlash && this.hasSkill(player, SkillName.WuSheng)) {
-            player.hand.forEach((card, cardIndex) => {
-                if (this.isSlashCard(card.type) || card.color !== "red") {
-                    return;
-                }
-                const targets = this.findTargetsByCard(player.id, CardType.Slash);
-                if (targets.length === 0) {
-                    return;
-                }
-                actions.push({
-                    type: "play",
-                    cardIndex: -400 - cardIndex,
-                    label: `使用 武圣（将红牌${card.type}当${CardType.Slash}）`,
-                    requiresTarget: true,
-                    targets,
-                });
-            });
-        }
-        if (this.hasSkill(player, SkillName.GuoSe)) {
-            player.hand.forEach((card, cardIndex) => {
-                if (card.suit !== "diamond") {
-                    return;
-                }
-                const targets = this.findTargetsByCard(player.id, CardType.Indulgence);
-                if (targets.length === 0) {
-                    return;
-                }
-                actions.push({
-                    type: "play",
-                    cardIndex: -100 - cardIndex,
-                    label: `使用 国色（将方块牌${card.type}当${CardType.Indulgence}）`,
-                    requiresTarget: true,
-                    targets,
-                });
-            });
-        }
-        if (player.weapon === CardType.SerpentSpear &&
-            player.hand.length >= 2 &&
-            (!this.slashUsedThisTurn || getSkillRules(player).slashLimitExempt)) {
-            const targets = this.findTargetsByCard(player.id, CardType.Slash);
-            if (targets.length > 0) {
-                actions.push({
-                    type: "play",
-                    cardIndex: -1,
-                    label: "使用 丈八蛇矛（弃2张手牌当杀）",
-                    requiresTarget: true,
-                    targets,
-                });
-            }
-        }
-        if (player.treasure === CardType.WoodenOx) {
-            if (player.hand.length > 0) {
-                actions.push({
-                    type: "play",
-                    cardIndex: -11,
-                    label: `使用 ${CardType.WoodenOx}（置入1张手牌）`,
-                    requiresTarget: false,
-                    targets: [],
-                });
-            }
-            const moveTargets = this.players
-                .filter((item) => item.alive && item.id !== player.id)
-                .map((item) => item.id);
-            if (moveTargets.length > 0) {
-                actions.push({
-                    type: "play",
-                    cardIndex: -12,
-                    label: `使用 ${CardType.WoodenOx}（移动给其他角色）`,
-                    requiresTarget: true,
-                    targets: moveTargets,
-                });
-            }
-            player.treasureCards.forEach((card, index) => {
-                // 木牛流马下的杀同样受每回合出杀次数限制
-                if (this.isSlashCard(card.type) && !this.canPlaySlashInTurn(player)) {
-                    return;
-                }
-                const targets = this.findTargetsByCard(player.id, card.type);
-                if (this.cardNeedsTarget(card.type) && targets.length === 0) {
-                    return;
-                }
-                actions.push({
-                    type: "play",
-                    cardIndex: -1000 - index,
-                    label: `使用 木牛流马下的 ${card.type}`,
-                    requiresTarget: this.cardNeedsTarget(card.type),
-                    targets,
-                    needsTargetCard: card.type === CardType.Snatch || card.type === CardType.Dismantle,
-                });
-            });
-            // 取出：本回合刚置入的牌不能本回合就取出（防置入/取出无收益空转），跨回合取出不受影响
-            if (player.treasureCards.some((card) => this.canTakeStoredCard(card))) {
-                actions.push({
-                    type: "play",
-                    cardIndex: -13,
-                    label: `使用 ${CardType.WoodenOx}（取出1张牌）`,
-                    requiresTarget: false,
-                    targets: [],
-                });
-            }
-        }
-        if (this.canUseAssault(player)) {
-            const targets = this.findTargetsByCard(player.id, CardType.Slash);
-            if (targets.length > 0) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.Assault,
-                    label: `发动${SkillName.Assault}（弃1牌对1名角色造成1伤害）`,
-                    requiresTarget: true,
-                    targets,
-                });
-            }
-        }
-        if (this.canUseZhiHeng(player)) {
-            actions.push({
-                type: "skill",
-                skill: SkillName.ZhiHeng,
-                label: `发动${SkillName.ZhiHeng}（弃任意张并摸等量，限一次）`,
-                requiresTarget: false,
-                targets: [],
-            });
-        }
-        if (this.canUseQingNang(player)) {
-            const targets = this.players.filter((item) => item.alive && item.hp < item.maxHp).map((item) => item.id);
-            if (targets.length > 0) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.QingNang,
-                    label: `发动${SkillName.QingNang}（弃1手牌令1名角色回复1点）`,
-                    requiresTarget: true,
-                    targets,
-                });
-            }
-        }
-        if (this.canUseKuRou(player)) {
-            actions.push({
-                type: "skill",
-                skill: SkillName.KuRou,
-                label: `发动${SkillName.KuRou}（失去1点体力并摸2张牌）`,
-                requiresTarget: false,
-                targets: [],
-            });
-        }
-        if (this.canUseRenDe(player)) {
-            const renDeTargets = this.players
-                .filter((item) => item.alive && item.id !== player.id)
-                .map((item) => item.id);
-            if (renDeTargets.length > 0) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.RenDe,
-                    label: `发动${SkillName.RenDe}（将手牌交给1名角色，本回合累计给出2张回复1点）`,
-                    requiresTarget: true,
-                    targets: renDeTargets,
-                });
-            }
-        }
-        if (this.canUseFanJian(player)) {
-            const targets = this.players.filter((item) => item.alive && item.id !== player.id).map((item) => item.id);
-            if (targets.length > 0) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.FanJian,
-                    label: `发动${SkillName.FanJian}（令目标声明花色并获得一张手牌）`,
-                    requiresTarget: true,
-                    targets,
-                });
-            }
-        }
-        if (this.canUseZhiBa(player)) {
-            const lord = this.getLordWithZhiBa();
-            if (lord && lord.id !== player.id && lord.hand.length > 0 && player.hand.length > 0) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.ZhiBa,
-                    label: `发动${SkillName.ZhiBa}（与主公拼点，未赢则主公得两张拼点牌）`,
-                    requiresTarget: false,
-                    targets: [lord.id],
-                });
-            }
-        }
-        if (this.canUseLiJian(player)) {
-            const maleTargets = this.players
-                .filter((p) => p.alive && p.gender === "男")
-                .map((p) => p.id);
-            if (maleTargets.length >= 2) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.LiJian,
-                    label: `发动${SkillName.LiJian}（弃1牌令两名男性角色决斗）`,
-                    requiresTarget: true,
-                    targets: maleTargets,
-                });
-            }
-        }
-        if (this.canUseJieYin(player)) {
-            const maleWounded = this.players
-                .filter((p) => p.alive && p.gender === "男" && p.id !== player.id && p.hp < p.maxHp)
-                .map((p) => p.id);
-            if (player.hand.length >= 2 && maleWounded.length > 0) {
-                actions.push({
-                    type: "skill",
-                    skill: SkillName.JieYin,
-                    label: `发动${SkillName.JieYin}（弃2牌令自己与一名男性角色各回复1点体力）`,
-                    requiresTarget: true,
-                    targets: maleWounded,
-                });
-            }
-        }
-        // 外部武将包主动技能（阶段 2）：按玩家已拥有的命名空间技能 id 枚举。
-        const packCtx = this;
-        for (const entry of getPackSkills()) {
-            if (entry.kind !== "active" || !player.skills.includes(entry.id)) {
-                continue;
-            }
-            if (entry.canUse && !entry.canUse(packCtx, player)) {
-                continue;
-            }
-            const requiresTarget = entry.requiresTarget ?? false;
-            const targets = requiresTarget ? (entry.getTargets?.(packCtx, player) ?? []) : [];
-            if (requiresTarget && targets.length === 0) {
-                continue;
-            }
-            actions.push({
-                type: "skill",
-                skill: entry.id,
-                label: entry.label ?? `发动${entry.displayName}`,
-                requiresTarget,
-                targets,
-            });
-        }
-        this.appendConversionActions(player, actions, canPlaySlash);
-        actions.push({ type: "end", label: "结束出牌阶段" });
-        return actions;
+        return getPlayableActionsImpl(this, playerId);
     }
-    /**
-     * 外部武将包 `conversion`（当牌转换，Phase 7）的可玩动作枚举。
-     *
-     * 约定 `cardIndex = -10000 - 手牌下标`（避开内置已占用的 -100/-200/-400/-500/-1000 与 -1/-11/-12/-13），
-     * 并用 `convertVia`/`convertTo` 标明"通过哪个技能、当成哪张牌"，`playAction` 据此复算，不信任客户端。
-     * 枚举引擎结算得了的牌类：杀/火杀/雷杀（需要目标）、桃（自己体力未满）、酒与普通锦囊
-     * （Phase 8；需要目标的按牌类枚举，无目标的不设目标）。
-     * 闪/无懈可击是响应牌，不进可玩动作列表（走 `provide_response`）。
-     */
-    /**
-     * Phase 8：一条当牌转换当前是否可用。酒每回合限一次（与可玩动作列表同口径）；
-     * 代码技能的 `canUseConversion` 门控（"每回合限次/消耗标记"类限制）在枚举与结算时各复算一次。
-     * 必须纯（只读），枚举与结算都调它。
-     */
     canUseConversionNow(player, skillId, conversion) {
-        if (conversion.to === CardType.Wine && this.wineUsedPlayerIds.has(player.id)) {
-            return false;
-        }
-        const module = getPackSkill(skillId);
-        if (module?.canUseConversion && !module.canUseConversion(this, player, conversion)) {
-            return false;
-        }
-        return true;
+        return canUseConversionNowImpl(this, player, skillId, conversion);
     }
-    /** Phase 8：转换成功结算后通知技能扣费（只在成功时调用一次）。 */
     async notifyConversionUsed(player, skillId, conversion, logs) {
-        const module = getPackSkill(skillId);
-        await module?.onConversionUsed?.(this, player, conversion, logs);
+        return notifyConversionUsedImpl(this, player, skillId, conversion, logs);
     }
     appendConversionActions(player, actions, canPlaySlash) {
-        for (const { skillId, conversion } of this.playerConversions(player)) {
-            // Phase 8：门控（限次/标记）不过的转换不枚举。
-            if (!this.canUseConversionNow(player, skillId, conversion)) {
-                continue;
-            }
-            const isSlashLike = this.isSlashCard(conversion.to);
-            if (isSlashLike && !canPlaySlash) {
-                continue;
-            }
-            if (conversion.to === CardType.Peach && player.hp >= player.maxHp) {
-                continue;
-            }
-            // Phase 8：闪/无懈可击只能响应（走 provide_response），不能主动使用。
-            if (conversion.to === CardType.Dodge || conversion.to === CardType.Negate) {
-                continue;
-            }
-            const displayName = resolveSkillDescriptor(skillId).displayName ?? skillId;
-            // Phase 8：酒与普通锦囊也可当——需要目标的按牌类枚举目标（决斗/拆/顺/借刀/火攻/铁索），
-            // 不需要目标的（无中生有/五谷丰登/桃园结义/万箭齐发/南蛮入侵/酒）不设目标。
-            const needsTarget = isSlashLike || this.cardNeedsTarget(conversion.to);
-            const targets = needsTarget ? this.findTargetsByCard(player.id, conversion.to) : [];
-            if (needsTarget && targets.length === 0) {
-                continue;
-            }
-            player.hand.forEach((card, cardIndex) => {
-                if (!matchesConversionFilter(card, conversion.from)) {
-                    return;
-                }
-                actions.push({
-                    type: "play",
-                    cardIndex: -10000 - cardIndex,
-                    label: `发动${displayName}：将${describeCard(card)}当${conversion.to}${conversion.to === CardType.Peach ? "对自己使用" : "使用"}`,
-                    requiresTarget: needsTarget,
-                    targets,
-                    convertVia: skillId,
-                    convertTo: conversion.to,
-                });
-            });
-        }
+        return appendConversionActionsImpl(this, player, actions, canPlaySlash);
     }
-    /** 该玩家拥有的全部当牌转换（外部包声明式 `conversions`；内置技能不走这里）。 */
     playerConversions(player) {
-        const result = [];
-        for (const skillId of new Set(player.skills)) {
-            for (const conversion of resolveSkillDescriptor(skillId).conversions ?? []) {
-                result.push({ skillId, conversion });
-            }
-        }
-        return result;
+        return playerConversionsImpl(this, player);
     }
-    /** 该玩家能否用某种转换作为 `kind` 响应打出（`asResponse` 命中且源牌匹配）。 */
     responseConversions(player, kind) {
-        return this.playerConversions(player).filter((entry) => (entry.conversion.asResponse ?? []).includes(kind) &&
-            responseKindToCardType(kind) === entry.conversion.to &&
-            // Phase 8：门控（限次/标记）不过的转换既不提供来源、也不被验证接受。
-            this.canUseConversionNow(player, entry.skillId, entry.conversion));
+        return responseConversionsImpl(this, player, kind);
     }
-    /**
-     * Phase 8：当牌转换（酒/普通锦囊）的目标合法性复算，与 `playAction` 的手牌使用前检查同口径：
-     * 需要目标的牌必须给目标、铁索连环以外不能指定自己、决斗受空城保护、
-     * 距离 1 锦囊（顺手牵羊）看距离。杀走原有分支，这里不管。
-     */
     validateConversionTarget(player, convertTo, targetId) {
-        if (!this.cardNeedsTarget(convertTo)) {
-            return null;
-        }
-        if (!targetId) {
-            return "需要选择目标";
-        }
-        const target = this.mustGetPlayer(targetId);
-        if (!target.alive || (target.id === player.id && convertTo !== CardType.IronChain)) {
-            return "目标无效";
-        }
-        if (convertTo === CardType.Duel && this.isKongChengProtected(target, convertTo)) {
-            return `${target.name} 的${SkillName.KongCheng}生效，无法成为目标`;
-        }
-        if (isDistanceOneTrickCard(convertTo) && !this.canReachForDistanceOneTrick(player, target)) {
-            return `目标超出距离，${convertTo}只能对距离 1 以内的角色使用`;
-        }
-        return null;
+        return validateConversionTargetImpl(this, player, convertTo, targetId);
     }
-    /**
-     * 当牌转换在**出牌阶段**的结算（`playAction` 的 `cardIndex <= -10000` 分支）。
-     * 复算全部条件：技能归属、转换声明、源牌是否满足 `from`、杀次数、目标合法性。
-     */
-    async resolveConversionUse(player, handIndex, viaSkillId, convertTo, targetId) {
-        const card = player.hand[handIndex];
-        if (!card || !viaSkillId || !convertTo) {
-            return ["使用卡牌失败"];
-        }
-        // 同一技能可声明多条相同 `to`、不同 `from` 的转换：必须找到"源牌也匹配"的那一条，
-        // 不能只按 skillId+to 取第一条（否则合法牌会被误拒）。
-        const conversion = this.playerConversions(player).find((entry) => entry.skillId === viaSkillId &&
-            entry.conversion.to === convertTo &&
-            matchesConversionFilter(card, entry.conversion.from))?.conversion;
-        if (!conversion) {
-            return ["使用卡牌失败"];
-        }
-        const displayName = resolveSkillDescriptor(viaSkillId).displayName ?? viaSkillId;
-        // Phase 8：门控复算（不信任客户端；枚举时已算过一次，这里防过期快照/伪造）。
-        if (!this.canUseConversionNow(player, viaSkillId, conversion)) {
-            return [`${player.name} 当前无法发动${displayName}的当牌转换`];
-        }
-        const isSlashLike = this.isSlashCard(conversion.to);
-        if (!isSlashLike && conversion.to !== CardType.Peach) {
-            // Phase 8：酒与普通锦囊——造一张"源牌花色/点数 + 目标牌类"的合成牌，走通用结算
-            // `resolveUsedCard`（决斗/拆/顺/无中生有/借刀/火攻/铁索/桃园/五谷/万箭/南蛮/酒都在其中）。
-            // 杀/桃仍走原有分支，避免既有转换的行为变化。合成牌沿用源牌 id 进弃牌堆（源牌本身不再另行入堆）。
-            const targetError = this.validateConversionTarget(player, conversion.to, targetId);
-            if (targetError) {
-                return [targetError];
-            }
-            const used = await this.removeHandCardAt(player, handIndex);
-            if (!used) {
-                return ["使用卡牌失败"];
-            }
-            const synthetic = { id: used.id, type: conversion.to, color: used.color, suit: used.suit, rank: used.rank };
-            const logs = [`${player.name} 发动${displayName}，将${describeCard(used)}当${conversion.to}使用`];
-            logs.push(...(await this.resolveUsedCard(player, synthetic, targetId, false)));
-            await this.notifyConversionUsed(player, viaSkillId, conversion, logs);
-            return logs;
-        }
-        if (conversion.to === CardType.Peach && player.hp >= player.maxHp) {
-            return [`${player.name} 当前体力已满`];
-        }
-        let target = null;
-        if (isSlashLike) {
-            if (this.slashUsedThisTurn && !getSkillRules(player).slashLimitExempt && player.weapon !== CardType.Crossbow) {
-                return [`${player.name} 本回合已使用过杀`];
-            }
-            if (!targetId) {
-                return ["需要选择目标"];
-            }
-            const candidate = this.mustGetPlayer(targetId);
-            if (!candidate.alive ||
-                candidate.id === player.id ||
-                !this.canReachForSlash(player, candidate) ||
-                this.isKongChengProtected(candidate, conversion.to)) {
-                return ["目标无效"];
-            }
-            target = candidate;
-        }
-        const used = await this.removeHandCardAt(player, handIndex);
-        if (!used) {
-            return ["使用卡牌失败"];
-        }
-        this.discardPile.push(used);
-        const logs = [`${player.name} 发动${displayName}，将${describeCard(used)}当${conversion.to}使用`];
-        if (isSlashLike && target) {
-            if (!getSkillRules(player).slashLimitExempt) {
-                this.slashUsedThisTurn = true;
-            }
-            logs.push(...(await this.useSlash(player, target, { kind: slashKindOf(player, conversion.to), card: used })));
-            await this.notifyConversionUsed(player, viaSkillId, conversion, logs);
-            return logs;
-        }
-        player.hp = Math.min(player.maxHp, player.hp + 1);
-        logs.push(`${player.name} 回复 1 点体力`);
-        logs.push(...(await this.resolveDeaths()));
-        logs.push(...this.resolveWinner());
-        await this.advanceIfCurrentPlayerDead(logs);
-        await this.notifyConversionUsed(player, viaSkillId, conversion, logs);
-        return logs;
+    async resolveConversionUse(player, source, viaSkillId, convertTo, targetId) {
+        return resolveConversionUseImpl(this, player, source, viaSkillId, convertTo, targetId);
     }
     getPendingDiscardCount(playerId) {
         if (this.winner !== null) {
@@ -894,271 +363,7 @@ export class SanGuoGame {
         return logs;
     }
     async playAction(playerId, action, targetId, selectedCardId) {
-        if (this.winner !== null) {
-            return [];
-        }
-        if (action.type === "end") {
-            return this.endPlayPhase(playerId);
-        }
-        if (action.type === "skill") {
-            return this.useSkillAction(playerId, action, targetId);
-        }
-        const player = this.mustGetPlayer(playerId);
-        if (!player.alive || player.id !== this.currentPlayer.id || this.phase !== TurnPhase.Play) {
-            return [];
-        }
-        if (action.cardIndex <= -10000) {
-            // 外部武将包当牌转换（Phase 7）：cardIndex = -10000 - 手牌下标。
-            // **必须排在所有内置负下标分支之前**（`<= -1000` 是木牛流马，否则会被它先吃掉）。
-            // 不信任客户端：convertVia/convertTo 与源牌都由 resolveConversionUse 复算。
-            return this.resolveConversionUse(player, -10000 - action.cardIndex, action.convertVia, action.convertTo, targetId);
-        }
-        if (action.cardIndex <= -100 && action.cardIndex > -200) {
-            const index = -100 - action.cardIndex;
-            const converted = player.hand[index];
-            if (!converted || converted.suit !== "diamond" || !this.hasSkill(player, SkillName.GuoSe)) {
-                return ["使用卡牌失败"];
-            }
-            if (!targetId) {
-                return ["需要选择目标"];
-            }
-            const target = this.mustGetPlayer(targetId);
-            if (!target.alive || target.id === player.id) {
-                return ["目标无效"];
-            }
-            if (target.delayedTricks.some((t) => t.cardType === CardType.Indulgence)) {
-                return ["目标判定区已有乐不思蜀"];
-            }
-            const used = await this.removeHandCardAt(player, index);
-            if (!used) {
-                return ["使用卡牌失败"];
-            }
-            this.discardPile.push(used);
-            const convertedCard = this.createCard(CardType.Indulgence, `guose-${this.turn}`);
-            const logs = [`${player.name} 发动${SkillName.GuoSe}，将方块牌 ${used.type} 当${CardType.Indulgence}使用`];
-            logs.push(...(await this.resolveDelayedTrick(player, convertedCard, target.id)));
-            logs.push(...(await this.resolveDeaths()));
-            logs.push(...this.resolveWinner());
-            await this.advanceIfCurrentPlayerDead(logs);
-            return logs;
-        }
-        if (action.cardIndex <= -200 && action.cardIndex > -400) {
-            const index = -200 - action.cardIndex;
-            const converted = player.hand[index];
-            if (!converted || converted.type !== CardType.Dodge || !this.hasSkill(player, SkillName.LongDan)) {
-                return ["使用卡牌失败"];
-            }
-            if (!this.canPlaySlashInTurn(player)) {
-                return [`${player.name} 本回合已使用过杀`];
-            }
-            if (!targetId) {
-                return ["需要选择目标"];
-            }
-            const target = this.mustGetPlayer(targetId);
-            if (!target.alive ||
-                target.id === player.id ||
-                !this.canReachForSlash(player, target) ||
-                this.isKongChengProtected(target, CardType.Slash)) {
-                return ["目标无效"];
-            }
-            const used = await this.removeHandCardAt(player, index);
-            if (!used) {
-                return ["使用卡牌失败"];
-            }
-            this.discardPile.push(used);
-            this.slashUsedThisTurn = true;
-            const logs = [`${player.name} 发动${SkillName.LongDan}，将${CardType.Dodge}当${CardType.Slash}使用`];
-            logs.push(...(await this.resolveSlash(player, target, false, slashKindOf(player, used.type), used)));
-            logs.push(...(await this.resolveDeaths()));
-            logs.push(...this.resolveWinner());
-            await this.advanceIfCurrentPlayerDead(logs);
-            return logs;
-        }
-        if (action.cardIndex <= -500 && action.cardIndex > -1000) {
-            // 铁索连环重铸：弃置此牌并摸一张
-            const index = -500 - action.cardIndex;
-            const card = player.hand[index];
-            if (!card || card.type !== CardType.IronChain) {
-                return [`${player.name} 当前无法重铸${CardType.IronChain}`];
-            }
-            const removed = await this.removeHandCardAt(player, index);
-            if (!removed) {
-                return ["使用卡牌失败"];
-            }
-            const discardLogs = [];
-            await this.discardCards([removed], player, "弃置", discardLogs);
-            const drawn = this.drawCards(player.id, 1);
-            const logs = [`${player.name} 重铸${CardType.IronChain}，摸了 ${drawn} 张牌`, ...discardLogs];
-            logs.push(...(await this.resolveDeaths()));
-            logs.push(...this.resolveWinner());
-            await this.advanceIfCurrentPlayerDead(logs);
-            return logs;
-        }
-        if (action.cardIndex <= -400 && action.cardIndex > -1000) {
-            const index = -400 - action.cardIndex;
-            const converted = player.hand[index];
-            if (!converted || converted.type === CardType.Slash || converted.color !== "red" || !this.hasSkill(player, SkillName.WuSheng)) {
-                return ["使用卡牌失败"];
-            }
-            if (!this.canPlaySlashInTurn(player)) {
-                return [`${player.name} 本回合已使用过杀`];
-            }
-            if (!targetId) {
-                return ["需要选择目标"];
-            }
-            const target = this.mustGetPlayer(targetId);
-            if (!target.alive ||
-                target.id === player.id ||
-                !this.canReachForSlash(player, target) ||
-                this.isKongChengProtected(target, CardType.Slash)) {
-                return ["目标无效"];
-            }
-            const used = await this.removeHandCardAt(player, index);
-            if (!used) {
-                return ["使用卡牌失败"];
-            }
-            this.discardPile.push(used);
-            this.slashUsedThisTurn = true;
-            const logs = [`${player.name} 发动${SkillName.WuSheng}，将红色${used.type}当${CardType.Slash}使用`];
-            logs.push(...(await this.resolveSlash(player, target, false, slashKindOf(player, used.type), used)));
-            logs.push(...(await this.resolveDeaths()));
-            logs.push(...this.resolveWinner());
-            await this.advanceIfCurrentPlayerDead(logs);
-            return logs;
-        }
-        if (action.cardIndex === -11) {
-            if (player.treasure !== CardType.WoodenOx || player.hand.length === 0) {
-                return [`${player.name} 当前无法发动${CardType.WoodenOx}`];
-            }
-            const handSources = this.buildUsableSources(player).filter((source) => source.origin === "hand");
-            const [moved] = await this.requestDiscardSelection(player, 1, "木牛流马：选择1张手牌置于其下", handSources);
-            if (!moved) {
-                return [`${player.name} 当前无法发动${CardType.WoodenOx}`];
-            }
-            player.treasureCards.push(moved);
-            this.oxStoredTurnMap().set(moved.id, this.turn);
-            return [`${player.name} 将 ${moved.type} 置于${CardType.WoodenOx}下方`];
-        }
-        if (action.cardIndex === -13) {
-            if (player.treasure !== CardType.WoodenOx || player.treasureCards.length === 0) {
-                return [`${player.name} 当前无法从${CardType.WoodenOx}取牌`];
-            }
-            const oxSources = this.buildUsableSources(player).filter((source) => source.origin === "treasure" && this.canTakeStoredCard(source.card));
-            const [taken] = await this.requestDiscardSelection(player, 1, "木牛流马：选择取出1张牌", oxSources);
-            if (!taken) {
-                return [`${player.name} 当前无法从${CardType.WoodenOx}取牌`];
-            }
-            player.hand.push(taken);
-            return [`${player.name} 从${CardType.WoodenOx}取出了 ${taken.type}`];
-        }
-        if (action.cardIndex === -12) {
-            if (player.treasure !== CardType.WoodenOx || !targetId) {
-                return ["目标无效"];
-            }
-            const target = this.mustGetPlayer(targetId);
-            if (!target.alive || target.id === player.id) {
-                return ["目标无效"];
-            }
-            const logs = [`${player.name} 将${CardType.WoodenOx}移动给${target.name}`];
-            if (target.treasure !== null) {
-                this.discardPile.push(this.createCard(target.treasure, `replace-${this.turn}`));
-                logs.push(`${target.name} 的旧宝物 ${target.treasure} 被替换并弃置`);
-            }
-            target.treasure = CardType.WoodenOx;
-            target.treasureCards.push(...player.treasureCards);
-            player.treasureCards = [];
-            player.treasure = null;
-            return logs;
-        }
-        if (action.cardIndex <= -1000) {
-            if (player.treasure !== CardType.WoodenOx) {
-                return [`${player.name} 当前无法使用${CardType.WoodenOx}下的牌`];
-            }
-            const index = -1000 - action.cardIndex;
-            const preview = player.treasureCards[index];
-            // 木牛流马下的杀同样受每回合出杀次数限制（防客户端绕过可玩动作列表）
-            if (preview && this.isSlashCard(preview.type) && !this.canPlaySlashInTurn(player)) {
-                return [`${player.name} 本回合已使用过杀`];
-            }
-            const usedCard = player.treasureCards.splice(index, 1)[0];
-            if (!usedCard) {
-                return ["使用卡牌失败"];
-            }
-            return this.resolveUsedCard(player, usedCard, targetId, true, selectedCardId);
-        }
-        if (action.cardIndex === -1) {
-            if (player.weapon !== CardType.SerpentSpear || player.hand.length < 2) {
-                return [`${player.name} 当前无法发动丈八蛇矛`];
-            }
-            if (this.slashUsedThisTurn && !getSkillRules(player).slashLimitExempt) {
-                return [`${player.name} 本回合已使用过杀`];
-            }
-            if (!targetId) {
-                return ["需要选择目标"];
-            }
-            const target = this.mustGetPlayer(targetId);
-            if (!target.alive || target.id === player.id || !this.canReachForSlash(player, target)) {
-                return ["目标无效"];
-            }
-            const first = await this.removeHandCardAt(player, 0);
-            const second = await this.removeHandCardAt(player, 0);
-            if (!first || !second) {
-                return [`${player.name} 手牌不足，无法发动丈八蛇矛`];
-            }
-            const discardLogs = [];
-            await this.discardCards([first, second], player, "弃置", discardLogs);
-            if (!getSkillRules(player).slashLimitExempt) {
-                this.slashUsedThisTurn = true;
-            }
-            const logs = [
-                `${player.name} 发动丈八蛇矛，弃置 ${first.type}、${second.type} 视为使用杀`,
-                ...discardLogs,
-                ...(await this.resolveSlash(player, target, true, slashKindOf(player, undefined))),
-            ];
-            return logs;
-        }
-        const card = player.hand[action.cardIndex];
-        if (!card) {
-            return [`${player.name} 选择了无效卡牌`];
-        }
-        if (this.isSlashCard(card.type) &&
-            this.slashUsedThisTurn &&
-            !getSkillRules(player).slashLimitExempt &&
-            player.weapon !== CardType.Crossbow) {
-            return [`${player.name} 本回合已使用过杀`];
-        }
-        if (card.type === CardType.Peach && player.hp >= player.maxHp) {
-            return [`${player.name} 当前体力已满`];
-        }
-        if (card.type === CardType.Negate) {
-            return [`${player.name} 不能主动使用无懈可击`];
-        }
-        if (this.cardNeedsTarget(card.type)) {
-            if (!targetId) {
-                return ["需要选择目标"];
-            }
-            const target = this.mustGetPlayer(targetId);
-            // 铁索连环是唯一可以指定**自己**的有目标牌（`findTargetsByCard` 就是按"含自己"枚举的，
-            // 官方规则同样允许"横置/重置一名角色，包括你自己"）。此前这里一律拒绝自己，
-            // 导致 UI/AI 能选到一个 playAction 必然拒绝的目标 → 联机实测出现"目标无效"死循环。
-            if (!target.alive || (target.id === player.id && card.type !== CardType.IronChain)) {
-                return ["目标无效"];
-            }
-            if ((this.isSlashCard(card.type) || card.type === CardType.Duel) && this.isKongChengProtected(target, card.type)) {
-                return [`${target.name} 的${SkillName.KongCheng}生效，无法成为目标`];
-            }
-            if (this.isSlashCard(card.type) && !this.canReachForSlash(player, target)) {
-                return ["目标超出攻击范围"];
-            }
-            if (isDistanceOneTrickCard(card.type) && !this.canReachForDistanceOneTrick(player, target)) {
-                return [`目标超出距离，${card.type}只能对距离 1 以内的角色使用`];
-            }
-        }
-        const usedCard = await this.removeHandCardAt(player, action.cardIndex);
-        if (!usedCard) {
-            return ["使用卡牌失败"];
-        }
-        return this.resolveUsedCard(player, usedCard, targetId, false, selectedCardId);
+        return playActionImpl(this, playerId, action, targetId, selectedCardId);
     }
     /**
      * 全体/无指向锦囊的无懈可击询问（无中生有/桃园结义/五谷丰登）：
@@ -1168,152 +373,13 @@ export class SanGuoGame {
         return tryNegateGlobalImpl(this, user, trickType, logs);
     }
     async resolveUsedCard(player, usedCard, targetId, fromTreasure, selectedCardId) {
-        this.discardPile.push(usedCard);
-        const logs = [];
-        // 拦截点 card_used：使用一张牌时（结算前）通知，reason="使用"。
-        // targets 按"指定目标"口径填入：有 targetId 的牌取该角色（杀的丈八蛇矛追加目标在结算时展开，不在此列）；
-        // 全体锦囊按实际影响范围展开；无目标的牌（无中生有/桃/酒/装备）为空数组。
-        const usedTargets = targetId
-            ? [this.mustGetPlayer(targetId)]
-            : usedCard.type === CardType.Barbarian || usedCard.type === CardType.ArrowRain
-                ? this.players.filter((p) => p.alive && p.id !== player.id)
-                : usedCard.type === CardType.PeachGarden || usedCard.type === CardType.Harvest
-                    ? this.players.filter((p) => p.alive)
-                    : usedCard.type === CardType.Lightning
-                        ? [player]
-                        : [];
-        await this.emitSkillTrigger("card_used", { actor: player, card: usedCard, reason: "使用", targets: usedTargets }, logs);
-        if (fromTreasure) {
-            logs.push(`${player.name} 从${CardType.WoodenOx}下使用了 ${usedCard.type}`);
-        }
-        if (this.hasSkill(player, SkillName.JiZhi) && await this.shouldActivateOptionalEffect(player, SkillName.JiZhi) && this.isNonDelayedTrickCard(usedCard.type)) {
-            const drawn = this.drawCards(player.id, 1);
-            logs.push(`${player.name} 的${SkillName.JiZhi}生效，摸了 ${drawn} 张牌`);
-        }
-        if (this.isSlashCard(usedCard.type) && targetId) {
-            if (!getSkillRules(player).slashLimitExempt) {
-                this.slashUsedThisTurn = true;
-            }
-            const slashTargets = await this.expandSlashTargets(player, this.mustGetPlayer(targetId), player.hand.length === 0);
-            for (const slashTarget of slashTargets) {
-                logs.push(...(await this.resolveSlash(player, slashTarget, false, slashKindOf(player, usedCard.type), usedCard)));
-            }
-        }
-        else if (usedCard.type === CardType.Peach) {
-            player.hp = Math.min(player.maxHp, player.hp + 1);
-            logs.push(`${player.name} 使用桃，回复 1 点体力`);
-        }
-        else if (usedCard.type === CardType.Wine) {
-            // 方法Ⅰ：出牌阶段对自己使用，本回合下一张杀伤害+1（每回合限一次，由可玩动作列表保证）
-            this.wineUsedPlayerIds.add(player.id);
-            this.wineBuffPlayerIds.add(player.id);
-            logs.push(`${player.name} 使用酒，本回合下一张杀伤害+1`);
-        }
-        else if (usedCard.type === CardType.Dismantle && targetId) {
-            logs.push(...(await this.resolveDismantle(player, this.mustGetPlayer(targetId), selectedCardId)));
-        }
-        else if (usedCard.type === CardType.Snatch && targetId) {
-            logs.push(...(await this.resolveSnatch(player, this.mustGetPlayer(targetId), selectedCardId)));
-        }
-        else if (usedCard.type === CardType.Duel && targetId) {
-            logs.push(...(await this.resolveDuel(player, this.mustGetPlayer(targetId), usedCard)));
-        }
-        else if (usedCard.type === CardType.ExNihilo) {
-            if (await this.tryNegateGlobal(player, usedCard.type, logs)) {
-                logs.push(`${player.name} 的${usedCard.type}被无懈可击抵消`);
-            }
-            else {
-                const drawn = this.drawCards(player.id, 2);
-                logs.push(`${player.name} 使用无中生有，摸了 ${drawn} 张牌`);
-            }
-        }
-        else if (usedCard.type === CardType.Barbarian) {
-            logs.push(...(await this.resolveBarbarian(player, usedCard)));
-        }
-        else if (usedCard.type === CardType.ArrowRain) {
-            logs.push(...(await this.resolveArrowRain(player, usedCard)));
-        }
-        else if (usedCard.type === CardType.FireAttack && targetId) {
-            logs.push(...(await this.resolveFireAttack(player, this.mustGetPlayer(targetId), usedCard)));
-        }
-        else if (usedCard.type === CardType.IronChain && targetId) {
-            logs.push(...(await this.resolveIronChain(player, this.mustGetPlayer(targetId))));
-        }
-        else if (usedCard.type === CardType.Collateral && targetId) {
-            logs.push(...(await this.resolveCollateral(player, this.mustGetPlayer(targetId))));
-        }
-        else if (usedCard.type === CardType.PeachGarden) {
-            if (await this.tryNegateGlobal(player, usedCard.type, logs)) {
-                logs.push(`${player.name} 的${usedCard.type}被无懈可击抵消`);
-            }
-            else {
-                logs.push(...this.resolvePeachGarden(player));
-            }
-        }
-        else if (usedCard.type === CardType.Harvest) {
-            if (await this.tryNegateGlobal(player, usedCard.type, logs)) {
-                logs.push(`${player.name} 的${usedCard.type}被无懈可击抵消`);
-            }
-            else {
-                logs.push(...this.resolveHarvest(player));
-            }
-        }
-        else if (usedCard.type === CardType.Lightning) {
-            logs.push(...(await this.resolveDelayedTrick(player, usedCard, player.id)));
-        }
-        else if (this.isDelayedTrickCard(usedCard.type) && targetId) {
-            logs.push(...(await this.resolveDelayedTrick(player, usedCard, targetId)));
-        }
-        else if (this.isEquipCard(usedCard.type)) {
-            logs.push(...(await this.resolveEquip(player, usedCard.type)));
-        }
-        logs.push(...(await this.resolveDeaths()));
-        logs.push(...this.resolveWinner());
-        await this.advanceIfCurrentPlayerDead(logs);
-        return logs;
+        return resolveUsedCardImpl(this, player, usedCard, targetId, fromTreasure, selectedCardId);
     }
     async runAITurn() {
-        if (this.winner !== null || !this.currentPlayer.isAI || !this.currentPlayer.alive) {
-            return [];
-        }
-        const logs = [];
-        this.beginAiTurnProgress();
-        while (true) {
-            const ai = this.currentPlayer;
-            const actions = this.getPlayableActions(ai.id);
-            const best = pickBestAiAction(this, actions, ai.id);
-            if (!best || best.type === "end") {
-                logs.push(...(await this.endPlayPhase(ai.id)));
-                return logs;
-            }
-            const targetId = best.requiresTarget ? pickBestTarget(this, best.targets) : undefined;
-            logs.push(...(await this.playAction(ai.id, best, targetId)));
-            if (this.winner !== null) {
-                return logs;
-            }
-            // 兜底：决策器零收益打转（局面重复出现）时强制结束，不再无限出牌
-            if (this.noteAiTurnProgress()) {
-                logs.push(`${ai.name} 的出牌陷入重复局面，强制结束出牌阶段`);
-                logs.push(...(await this.endPlayPhase(ai.id)));
-                return logs;
-            }
-        }
+        return runAITurnImpl(this);
     }
     getBestAiDecision(playerId) {
-        const player = this.players.find((item) => item.id === playerId);
-        if (!player || !player.alive || !player.isAI) {
-            return null;
-        }
-        const actions = this.getPlayableActions(player.id);
-        const best = pickBestAiAction(this, actions, player.id);
-        if (!best) {
-            return null;
-        }
-        if (best.type === "end" || !best.requiresTarget) {
-            return { action: best };
-        }
-        const targetId = pickBestTarget(this, best.targets);
-        return targetId ? { action: best, targetId } : { action: best };
+        return getBestAiDecisionImpl(this, playerId);
     }
     setPlayerResponsePolicy(playerId, policy) {
         if (policy === null) {
@@ -1337,532 +403,70 @@ export class SanGuoGame {
         return this.interactionSeq;
     }
     async decide(request) {
-        const playerId = request.kind === "respond" ? request.responderId : request.kind === "collateral" ? request.targetId : request.playerId;
-        const target = this.players.find((player) => player.id === playerId);
-        if (target && !target.alive) {
-            return this.autoDecisionForDeadPlayer(request);
-        }
-        const handler = this.decisionHandlers.get(playerId);
-        if (handler) {
-            try {
-                const decision = await handler(request);
-                if (decision) {
-                    return decision;
-                }
-            }
-            catch {
-                // 处理器异常时回退自动决策，避免结算中断
-            }
-        }
-        return this.autoDecision(request);
+        return decideImpl(this, request);
     }
     autoDecisionForDeadPlayer(request) {
-        if (request.kind === "optional-effect" ||
-            request.kind === "respond" ||
-            request.kind === "collateral") {
-            return { choice: "pass" };
-        }
-        if (request.kind === "choose-discard") {
-            return request.sources[0] ? { choice: "pass" } : { choice: "card", sourceId: "" };
-        }
-        if (request.kind === "choose-suit") {
-            return { choice: "suit", suit: request.suits[0] ?? "heart" };
-        }
-        return { choice: "pass" };
+        return autoDecisionForDeadPlayerImpl(this, request);
     }
     autoDecision(request) {
-        if (request.kind === "optional-effect") {
-            return { choice: "effect", enabled: false };
-        }
-        if (request.kind === "collateral") {
-            const victim = request.victims[0];
-            if (victim) {
-                const firstSlash = request.sources[0];
-                return firstSlash
-                    ? { choice: "target", targetId: victim, sourceId: firstSlash.sourceId }
-                    : { choice: "target", targetId: victim };
-            }
-            return { choice: "pass" };
-        }
-        if (request.kind === "choose-discard") {
-            const first = request.sources[0];
-            if (first) {
-                return { choice: "card", sourceId: first.sourceId };
-            }
-            return { choice: "pass" };
-        }
-        if (request.kind === "choose-suit") {
-            const suit = request.suits[this.randomIndex(request.suits.length)] ?? "heart";
-            return { choice: "suit", suit };
-        }
-        const first = request.sources[0];
-        if (first) {
-            return { choice: "card", sourceId: first.sourceId };
-        }
-        return { choice: "pass" };
+        return autoDecisionImpl(this, request);
     }
-    /**
-     * "弃置任意张牌"（制衡等）的可选范围：手牌 + 木牛流马内存牌 + 装备区。
-     * 装备区用 `equip:<槽位>` 作为 sourceId，客户端只回传 sourceId，因此不需要协议变更。
-     */
     buildAnyDiscardSources(player) {
-        const sources = [...this.buildUsableSources(player)];
-        const equipSource = (slot, label, type) => {
-            if (type === null) {
-                return;
-            }
-            sources.push({
-                sourceId: `equip:${slot}`,
-                origin: "equip",
-                card: createCardImpl(this, type, `equip-${slot}-${this.turn}`),
-                label: `${label} ${type}`,
-            });
-        };
-        equipSource("weapon", "武器", player.weapon);
-        equipSource("armor", "防具", player.armor);
-        equipSource("defenseHorse", "+1马", player.defenseHorse);
-        equipSource("attackHorse", "-1马", player.attackHorse);
-        equipSource("treasure", "宝物", player.treasure);
-        return sources;
+        return buildAnyDiscardSourcesImpl(this, player);
     }
     takeEquipSlot(player, slot) {
-        if (slot === "weapon" && player.weapon !== null) {
-            const type = player.weapon;
-            player.weapon = null;
-            return type;
-        }
-        if (slot === "armor" && player.armor !== null) {
-            const type = player.armor;
-            player.armor = null;
-            return type;
-        }
-        if (slot === "defenseHorse" && player.defenseHorse !== null) {
-            const type = player.defenseHorse;
-            player.defenseHorse = null;
-            return type;
-        }
-        if (slot === "attackHorse" && player.attackHorse !== null) {
-            const type = player.attackHorse;
-            player.attackHorse = null;
-            return type;
-        }
-        if (slot === "treasure" && player.treasure !== null) {
-            const type = player.treasure;
-            player.treasure = null;
-            return type;
-        }
-        return null;
+        return takeEquipSlotImpl(this, player, slot);
     }
-    /**
-     * 逐张询问"要弃哪张"，直到玩家放弃或已无牌可弃；返回实际弃置张数。
-     * 复用现有 choose-discard 请求（allowPass=true），CLI / WebUI / Go 客户端均已支持放弃选项。
-     */
     async requestFlexibleDiscard(player, reason, logs) {
-        const maxCount = this.buildAnyDiscardSources(player).length;
-        let discarded = 0;
-        while (discarded < maxCount) {
-            const sources = this.buildAnyDiscardSources(player);
-            if (sources.length === 0) {
-                break;
-            }
-            const decision = await this.decide({
-                kind: "choose-discard",
-                requestId: this.nextInteractionId(),
-                playerId: player.id,
-                reason: `${reason}（已选 ${discarded} 张，可放弃）`,
-                sources,
-                count: 1,
-                allowPass: true,
-            });
-            if (decision.choice !== "card") {
-                break;
-            }
-            const sourceId = decision.sourceId;
-            if (sourceId.startsWith("equip:")) {
-                const removed = this.takeEquipSlot(player, sourceId.slice("equip:".length));
-                if (removed === null) {
-                    break;
-                }
-                this.discardPile.push(createCardImpl(this, removed, `discard-${this.turn}`));
-                if (removed === CardType.WoodenOx) {
-                    await discardWoodenOxStoredCardsImpl(this, player, logs);
-                }
-                logs.push(`${player.name} 弃置装备 ${removed}`);
-                // 弃置装备同样属于"失去装备"，枭姬/白银狮子等技能应正常触发。
-                logs.push(...(await onLoseEquipImpl(this, player, removed)));
-                discarded += 1;
-                continue;
-            }
-            const card = await this.removeUsableCardBySourceId(player, sourceId);
-            if (!card) {
-                break;
-            }
-            logs.push(`${player.name} 弃置 ${card.type}`);
-            await this.discardCards([card], player, "弃置", logs);
-            discarded += 1;
-        }
-        return discarded;
+        return requestFlexibleDiscardImpl(this, player, reason, logs);
     }
     buildUsableSources(player) {
-        const sources = [];
-        for (const card of player.hand) {
-            sources.push({ sourceId: `hand:${card.id}`, origin: "hand", card, label: describeCard(card) });
-        }
-        for (const card of player.treasureCards) {
-            sources.push({ sourceId: `treasure:${card.id}`, origin: "treasure", card, label: `${describeCard(card)}（木牛流马）` });
-        }
-        return sources;
+        return buildUsableSourcesImpl(this, player);
     }
     peekUsableCard(player, sourceId) {
-        const separator = sourceId.indexOf(":");
-        if (separator < 0) {
-            return undefined;
-        }
-        const origin = sourceId.slice(0, separator);
-        const cardId = sourceId.slice(separator + 1);
-        const pool = origin === "treasure" ? player.treasureCards : origin === "hand" ? player.hand : null;
-        if (!pool) {
-            return undefined;
-        }
-        const card = pool.find((item) => item.id === cardId);
-        if (!card) {
-            return undefined;
-        }
-        return { sourceId, origin: origin, card, label: card.type };
+        return peekUsableCardImpl(this, player, sourceId);
     }
     async removeUsableCardBySourceId(player, sourceId) {
-        const separator = sourceId.indexOf(":");
-        if (separator < 0) {
-            return undefined;
-        }
-        const origin = sourceId.slice(0, separator);
-        const cardId = sourceId.slice(separator + 1);
-        if (origin === "treasure") {
-            const index = player.treasureCards.findIndex((item) => item.id === cardId);
-            if (index < 0) {
-                return undefined;
-            }
-            return player.treasureCards.splice(index, 1)[0];
-        }
-        if (origin === "hand") {
-            const index = player.hand.findIndex((item) => item.id === cardId);
-            if (index < 0) {
-                return undefined;
-            }
-            return this.removeHandCardAt(player, index);
-        }
-        return undefined;
+        return removeUsableCardBySourceIdImpl(this, player, sourceId);
     }
     buildDodgeSources(player) {
-        const all = this.buildUsableSources(player);
-        const sources = [];
-        for (const source of all) {
-            if (source.card.type === CardType.Dodge) {
-                sources.push({ ...source, label: `打出${describeCard(source.card)}${source.origin === "treasure" ? "（木牛流马）" : ""}` });
-            }
-        }
-        if (this.hasSkill(player, SkillName.QingGuo)) {
-            for (const source of all) {
-                if (source.card.color === "black" && source.card.type !== CardType.Dodge) {
-                    sources.push({ ...source, label: `${describeCard(source.card)}${SkillName.QingGuo}当${CardType.Dodge}` });
-                }
-            }
-        }
-        if (this.hasSkill(player, SkillName.LongDan)) {
-            for (const source of all) {
-                if (this.isSlashCard(source.card.type)) {
-                    sources.push({ ...source, label: `${describeCard(source.card)}${SkillName.LongDan}当${CardType.Dodge}` });
-                }
-            }
-        }
-        this.appendConversionSources(player, "dodge", sources);
-        return sources;
+        return buildDodgeSourcesImpl(this, player);
     }
     buildSlashSources(player) {
-        const all = this.buildUsableSources(player);
-        const sources = [];
-        for (const source of all) {
-            if (this.isSlashCard(source.card.type)) {
-                sources.push({ ...source, label: `打出${describeCard(source.card)}${source.origin === "treasure" ? "（木牛流马）" : ""}` });
-            }
-        }
-        if (this.hasSkill(player, SkillName.WuSheng)) {
-            for (const source of all) {
-                if (source.card.color === "red" && !this.isSlashCard(source.card.type)) {
-                    sources.push({ ...source, label: `${describeCard(source.card)}${SkillName.WuSheng}当${CardType.Slash}` });
-                }
-            }
-        }
-        if (this.hasSkill(player, SkillName.LongDan)) {
-            for (const source of all) {
-                if (source.card.type === CardType.Dodge) {
-                    sources.push({ ...source, label: `${describeCard(source.card)}${SkillName.LongDan}当${CardType.Slash}` });
-                }
-            }
-        }
-        this.appendConversionSources(player, "slash", sources);
-        return sources;
+        return buildSlashSourcesImpl(this, player);
     }
-    /**
-     * 外部武将包 `conversion.asResponse`（Phase 7）的响应来源：把满足 `from` 的牌标成"可当 `kind` 打出"。
-     * `viaSkill`/`asType` 是给 `consumeResponseCard` 的凭据——只有带标记的来源才允许"非直接牌类"响应。
-     */
     appendConversionSources(player, kind, sources) {
-        const conversions = this.responseConversions(player, kind);
-        if (conversions.length === 0) {
-            return;
-        }
-        const direct = responseKindToCardType(kind);
-        const all = this.buildUsableSources(player);
-        for (const { skillId, conversion } of conversions) {
-            const displayName = resolveSkillDescriptor(skillId).displayName ?? skillId;
-            for (const source of all) {
-                if (source.card.type === direct) {
-                    continue;
-                }
-                if (!matchesConversionFilter(source.card, conversion.from)) {
-                    continue;
-                }
-                sources.push({
-                    ...source,
-                    label: `${describeCard(source.card)}${displayName}当${conversion.to}`,
-                    viaSkill: skillId,
-                    asType: conversion.to,
-                });
-            }
-        }
+        return appendConversionSourcesImpl(this, player, kind, sources);
     }
     buildNegateSources(player) {
-        const sources = this.buildUsableSources(player)
-            .filter((source) => source.card.type === CardType.Negate)
-            .map((source) => ({ ...source, label: `打出${describeCard(source.card)}${source.origin === "treasure" ? "（木牛流马）" : ""}` }));
-        this.appendConversionSources(player, "negate", sources);
-        return sources;
+        return buildNegateSourcesImpl(this, player);
     }
     buildPeachSources(player, selfRescue = false) {
-        const all = this.buildUsableSources(player);
-        const sources = [];
-        for (const source of all) {
-            if (source.card.type === CardType.Peach) {
-                sources.push({ ...source, label: `使用${describeCard(source.card)}${source.origin === "treasure" ? "（木牛流马）" : ""}` });
-            }
-        }
-        if (selfRescue) {
-            // 酒方法Ⅱ：濒死时可将酒当桃对自己使用（仅自救）
-            for (const source of all) {
-                if (source.card.type === CardType.Wine) {
-                    sources.push({ ...source, label: `使用${describeCard(source.card)}自救（当${CardType.Peach}）` });
-                }
-            }
-        }
-        if (this.hasSkill(player, SkillName.JiJiu) && player.id !== this.currentPlayer.id) {
-            for (const source of all) {
-                if (source.card.color === "red" && source.card.type !== CardType.Peach) {
-                    sources.push({ ...source, label: `${describeCard(source.card)}${SkillName.JiJiu}当${CardType.Peach}` });
-                }
-            }
-        }
-        this.appendConversionSources(player, "peach", sources);
-        return sources;
+        return buildPeachSourcesImpl(this, player, selfRescue);
     }
     buildResponseSources(player, kind, selfRescue = false) {
-        if (kind === "dodge")
-            return this.buildDodgeSources(player);
-        if (kind === "slash")
-            return this.buildSlashSources(player);
-        if (kind === "negate")
-            return this.buildNegateSources(player);
-        return this.buildPeachSources(player, selfRescue);
+        return buildResponseSourcesImpl(this, player, kind, selfRescue);
     }
     async consumeResponseCard(player, kind, sourceId, logs) {
-        const source = this.peekUsableCard(player, sourceId);
-        if (!source) {
-            return false;
-        }
-        const card = source.card;
-        // 酒方法Ⅱ：濒死者本人可将酒当桃使用（仅自救，他人救援只能用桃）
-        const wineAsPeach = kind === "peach" && card.type === CardType.Wine && player.hp <= 0;
-        const direct = kind === "dodge"
-            ? card.type === CardType.Dodge
-            : kind === "slash"
-                ? this.isSlashCard(card.type)
-                : kind === "negate"
-                    ? card.type === CardType.Negate
-                    : card.type === CardType.Peach || wineAsPeach;
-        // Phase 8：本次响应若走了当牌转换，成功后要通知技能扣费（限次/标记）。
-        let viaConversion;
-        if (!direct) {
-            // 声明式 conversions（`viaSkill` 凭据）与内置转换技各自的"当 X"判定。
-            // 凭据只在来源列表里（`peekUsableCard` 只回 {card}），所以这里按 sourceId 回查一次候选来源；
-            // 再以技能的真实声明复算 `from`，让伪造的 sourceId 无法蒙过去。
-            const candidate = this.buildResponseSources(player, kind, kind === "peach" && player.hp <= 0).find((entry) => entry.sourceId === sourceId && entry.viaSkill);
-            viaConversion = candidate
-                ? this.responseConversions(player, kind).find((entry) => entry.skillId === candidate.viaSkill && matchesConversionFilter(card, entry.conversion.from))
-                : undefined;
-            const convertedLabel = viaConversion
-                ? `${resolveSkillDescriptor(viaConversion.skillId).displayName ?? viaConversion.skillId}当${viaConversion.conversion.to}`
-                : kind === "dodge" && card.color === "black" && this.hasSkill(player, SkillName.QingGuo)
-                    ? `${SkillName.QingGuo}当${CardType.Dodge}`
-                    : kind === "dodge" && this.isSlashCard(card.type) && this.hasSkill(player, SkillName.LongDan)
-                        ? `${SkillName.LongDan}当${CardType.Dodge}`
-                        : kind === "slash" && card.color === "red" && this.hasSkill(player, SkillName.WuSheng)
-                            ? `${SkillName.WuSheng}当${CardType.Slash}`
-                            : kind === "slash" && card.type === CardType.Dodge && this.hasSkill(player, SkillName.LongDan)
-                                ? `${SkillName.LongDan}当${CardType.Slash}`
-                                : kind === "peach" && card.color === "red" && this.hasSkill(player, SkillName.JiJiu)
-                                    ? `${SkillName.JiJiu}当${CardType.Peach}`
-                                    : null;
-            if (!convertedLabel) {
-                return false;
-            }
-            logs.push(`${player.name} 发动${convertedLabel}（${card.type}）`);
-        }
-        const removed = await this.removeUsableCardBySourceId(player, sourceId);
-        if (!removed) {
-            return false;
-        }
-        this.discardPile.push(removed);
-        // 本回合"打出"过杀（与出牌阶段"使用"杀分开计数，供克己等技能判定）。
-        if (kind === "slash") {
-            this.slashPlayedThisTurn = true;
-        }
-        // 拦截点 card_used：打出一张响应牌（reason="打出"）。
-        await this.emitSkillTrigger("card_used", { actor: player, card: removed, reason: "打出" }, logs);
-        if (viaConversion) {
-            await this.notifyConversionUsed(player, viaConversion.skillId, viaConversion.conversion, logs);
-        }
-        if (wineAsPeach) {
-            logs.push(`${player.name} 使用酒自救（当${CardType.Peach}）`);
-        }
-        return true;
+        return consumeResponseCardImpl(this, player, kind, sourceId, logs);
     }
     async requestCardResponse(player, kind, trigger, logs) {
-        const policy = this.responsePolicyByPlayer.get(player.id);
-        if (policy && policy[kind] === false) {
-            this.setPlayerResponseSelection(player.id, kind, null);
-            return false;
-        }
-        const selection = this.takePlayerResponseSelection(player.id, kind);
-        if (selection) {
-            return await this.consumeSelectedResponse(player, kind, selection, logs);
-        }
-        // 酒方法Ⅱ：濒死者本人可将酒当桃自救
-        const selfRescue = kind === "peach" && trigger.actorId === player.id;
-        const sources = this.buildResponseSources(player, kind, selfRescue);
-        // 拦截点 provide_response（Phase 7）：在"没有任何来源 → 直接判为无法响应"**之前**发出，
-        // 钩子可往 payload.responseSources 里 push 额外来源（代码技能的当牌转换）。
-        const payload = { actor: player, need: kind, responseSources: sources };
-        await this.emitSkillTrigger("provide_response", payload, logs);
-        const usable = payload.responseSources ?? sources;
-        if (usable.length === 0) {
-            return false;
-        }
-        const cardNames = {
-            dodge: CardType.Dodge,
-            slash: CardType.Slash,
-            negate: CardType.Negate,
-            peach: CardType.Peach,
-        };
-        // 求桃时明确濒死者，救援者才知道要救谁
-        let reason = `${trigger.cardName}：是否打出${cardNames[kind]}？`;
-        if (kind === "peach") {
-            const dying = this.players.find((item) => item.id === trigger.actorId);
-            const dyingName = dying ? dying.name : "";
-            reason = trigger.actorId === player.id
-                ? `你濒死：是否打出${CardType.Peach}自救？`
-                : `${dyingName}濒死：是否打出${CardType.Peach}救援？`;
-        }
-        const decision = await this.decide({
-            kind: "respond",
-            requestId: this.nextInteractionId(),
-            responderId: player.id,
-            trigger,
-            responseKind: kind,
-            sources: usable,
-            allowPass: true,
-            reason,
-        });
-        if (decision.choice !== "card") {
-            return false;
-        }
-        return await this.consumeResponseCard(player, kind, decision.sourceId, logs);
+        return requestCardResponseImpl(this, player, kind, trigger, logs);
     }
     async requestDiscardSelection(player, count, reason, providedSources) {
-        const picked = [];
-        for (let i = 0; i < count; i += 1) {
-            const sources = providedSources ?? this.buildUsableSources(player);
-            if (sources.length === 0) {
-                break;
-            }
-            const decision = await this.decide({
-                kind: "choose-discard",
-                requestId: this.nextInteractionId(),
-                playerId: player.id,
-                reason: count > 1 ? `${reason}（第 ${i + 1}/${count} 张）` : reason,
-                sources,
-                count: 1,
-                allowPass: false,
-            });
-            if (decision.choice !== "card") {
-                break;
-            }
-            const card = await this.removeUsableCardBySourceId(player, decision.sourceId);
-            if (!card) {
-                break;
-            }
-            picked.push(card);
-        }
-        return picked;
+        return requestDiscardSelectionImpl(this, player, count, reason, providedSources);
     }
     canPlayerRespond(playerId, kind) {
-        const policy = this.responsePolicyByPlayer.get(playerId);
-        if (!policy) {
-            return true;
-        }
-        const allowed = policy[kind];
-        return allowed !== false;
+        return canPlayerRespondImpl(this, playerId, kind);
     }
     async consumeSelectedResponse(player, kind, optionId, logs) {
-        let cardId = optionId;
-        if (optionId.startsWith("qingguo:") || optionId.startsWith("wusheng:") || optionId.startsWith("longdan:")) {
-            cardId = optionId.slice(optionId.indexOf(":") + 1);
-        }
-        const handSourceId = `hand:${cardId}`;
-        if (this.peekUsableCard(player, handSourceId)) {
-            return await this.consumeResponseCard(player, kind, handSourceId, logs);
-        }
-        const treasureSourceId = `treasure:${cardId}`;
-        if (this.peekUsableCard(player, treasureSourceId)) {
-            return await this.consumeResponseCard(player, kind, treasureSourceId, logs);
-        }
-        return false;
+        return consumeSelectedResponseImpl(this, player, kind, optionId, logs);
     }
     async consumePeachResponse(player, dyingPlayerId, logs) {
-        const targetedDecisions = this.peachDecisions.get(dyingPlayerId);
-        if (targetedDecisions?.has(player.id)) {
-            const optionId = targetedDecisions.get(player.id);
-            if (optionId === null || optionId === undefined)
-                return false;
-            return await this.consumeSelectedResponse(player, "peach", optionId, logs);
-        }
-        if (!this.canPlayerRespond(player.id, "peach"))
-            return false;
-        return this.requestCardResponse(player, "peach", { cardName: CardType.Peach, actorId: dyingPlayerId }, logs);
+        return consumePeachResponseImpl(this, player, dyingPlayerId, logs);
     }
     takePlayerResponseSelection(playerId, kind) {
-        const selected = this.responseSelectionByPlayer.get(playerId);
-        if (!selected) {
-            return undefined;
-        }
-        const optionId = selected[kind];
-        delete selected[kind];
-        if (Object.keys(selected).length === 0) {
-            this.responseSelectionByPlayer.delete(playerId);
-        }
-        else {
-            this.responseSelectionByPlayer.set(playerId, selected);
-        }
-        return optionId;
+        return takePlayerResponseSelectionImpl(this, playerId, kind);
     }
     setOptionalEffectDecision(playerId, effect, enabled) {
         const key = `${playerId}:${effect}`;
@@ -1872,70 +476,16 @@ export class SanGuoGame {
             this.optionalEffectDecisions.set(key, enabled);
     }
     getPlayerResponseOptions(playerId, kind) {
-        const player = this.players.find((item) => item.id === playerId);
-        if (!player || !player.alive) {
-            return [];
-        }
-        if (kind === "negate" || kind === "peach") {
-            const cardType = kind === "negate" ? CardType.Negate : CardType.Peach;
-            return player.hand
-                .filter((card) => card.type === cardType)
-                .map((card) => ({ id: card.id, kind, label: `打出${cardType}` }));
-        }
-        if (kind === "dodge") {
-            const direct = player.hand
-                .filter((card) => card.type === CardType.Dodge)
-                .map((card) => ({ id: card.id, kind, label: `打出${CardType.Dodge}` }));
-            const qingGuo = this.hasSkill(player, SkillName.QingGuo)
-                ? player.hand
-                    .filter((card) => card.color === "black" && card.type !== CardType.Dodge)
-                    .map((card) => ({ id: `qingguo:${card.id}`, kind, label: `${SkillName.QingGuo}当${CardType.Dodge}` }))
-                : [];
-            const longDan = this.hasSkill(player, SkillName.LongDan)
-                ? player.hand
-                    .filter((card) => this.isSlashCard(card.type))
-                    .map((card) => ({ id: `longdan:${card.id}`, kind, label: `${SkillName.LongDan}当${CardType.Dodge}` }))
-                : [];
-            return [...direct, ...qingGuo, ...longDan];
-        }
-        const direct = player.hand
-            .filter((card) => this.isSlashCard(card.type))
-            .map((card) => ({ id: card.id, kind, label: `打出${card.type}` }));
-        const wuSheng = this.hasSkill(player, SkillName.WuSheng)
-            ? player.hand
-                .filter((card) => card.color === "red" && !this.isSlashCard(card.type))
-                .map((card) => ({ id: `wusheng:${card.id}`, kind, label: `${SkillName.WuSheng}当${CardType.Slash}` }))
-            : [];
-        const longDan = this.hasSkill(player, SkillName.LongDan)
-            ? player.hand
-                .filter((card) => card.type === CardType.Dodge)
-                .map((card) => ({ id: `longdan:${card.id}`, kind, label: `${SkillName.LongDan}当${CardType.Slash}` }))
-            : [];
-        return [...direct, ...wuSheng, ...longDan];
+        return getPlayerResponseOptionsImpl(this, playerId, kind);
     }
     setPlayerResponseSelection(playerId, kind, optionId) {
-        if (optionId === null) {
-            const existed = this.responseSelectionByPlayer.get(playerId);
-            if (!existed) {
-                return;
-            }
-            delete existed[kind];
-            if (Object.keys(existed).length === 0) {
-                this.responseSelectionByPlayer.delete(playerId);
-            }
-            return;
-        }
-        const existed = this.responseSelectionByPlayer.get(playerId) ?? {};
-        existed[kind] = optionId;
-        this.responseSelectionByPlayer.set(playerId, existed);
+        return setPlayerResponseSelectionImpl(this, playerId, kind, optionId);
     }
     setPeachDecision(dyingPlayerId, rescuerId, optionId) {
-        const decisions = this.peachDecisions.get(dyingPlayerId) ?? new Map();
-        decisions.set(rescuerId, optionId);
-        this.peachDecisions.set(dyingPlayerId, decisions);
+        return setPeachDecisionImpl(this, dyingPlayerId, rescuerId, optionId);
     }
     clearPeachDecisions() {
-        this.peachDecisions.clear();
+        return clearPeachDecisionsImpl(this);
     }
     setDeferDyingResolution(enabled) {
         this.deferDyingResolution = enabled;
@@ -1993,415 +543,43 @@ export class SanGuoGame {
         return logs;
     }
     async startTurn() {
-        if (this.winner !== null) {
-            return [];
-        }
-        this.phase = TurnPhase.Judgment;
-        this.slashUsedThisTurn = false;
-        this.slashPlayedThisTurn = false;
-        this.aiTurnSeenStatesSet().clear();
-        this.wineBuffPlayerIds = new Set();
-        this.wineUsedPlayerIds = new Set();
-        const player = this.currentPlayer;
-        const logs = [`第 ${this.turn} 回合：${player.name} 的回合`];
-        // Phase 8：准备阶段触发点（官方回合流程的第一阶段，在判定阶段之前）。
-        await this.emitSkillTrigger("prepare_phase_start", { actor: player }, logs);
-        logs.push(`进入${TurnPhase.Judgment}`);
-        if (player.delayedTricks.length > 0) {
-            logs.push(...(await this.resolveDelayedJudgments(player)));
-        }
-        else {
-            logs.push(`${player.name} 的判定区为空`);
-        }
-        logs.push(...(await this.resolveDeaths()));
-        if (this.winner !== null) {
-            return logs;
-        }
-        this.phase = TurnPhase.Draw;
-        logs.push(`进入${TurnPhase.Draw}`);
-        if (player.faceDown) {
-            player.faceDown = false;
-            logs.push(`${player.name} 翻至正面，跳过本回合`);
-            if (this.hasSkill(player, SkillName.JieWei) && await this.shouldActivateOptionalEffect(player, SkillName.JieWei)) {
-                const drawn = this.drawCards(player.id, 1);
-                logs.push(`${player.name} 发动${SkillName.JieWei}，摸了 ${drawn} 张牌`);
-            }
-            this.moveToNextPlayer();
-            if (this.winner !== null)
-                return logs;
-            if (this.staged) {
-                this.pendingNextTurn = true;
-                return logs;
-            }
-            logs.push(...(await this.startTurn()));
-            return logs;
-        }
-        this.resetTurnSkillState(player.id);
-        await this.emitSkillTrigger("turn_start", { actor: player }, logs);
-        if (this.skipDrawPhase === player.id) {
-            this.skipDrawPhase = null;
-            logs.push(`${player.name} 跳过摸牌阶段`);
-        }
-        else {
-            const drawPayload = { actor: player, drawCount: drawCountPerTurn };
-            await this.emitSkillTrigger("before_draw", drawPayload, logs);
-            const drawn = this.drawCards(player.id, drawPayload.drawCount ?? drawCountPerTurn);
-            logs.push(`${player.name} 摸了 ${drawn} 张牌`);
-        }
-        this.phase = TurnPhase.Play;
-        // 克己口径：官方是"出牌阶段内未使用/打出过杀"。杀只能在出牌阶段使用/打出，
-        // 在此重置后，这两个 flag 即精确等于"本出牌阶段"的使用记录。
-        this.slashUsedThisTurn = false;
-        this.slashPlayedThisTurn = false;
-        if (this.skipPlayPhase === player.id) {
-            this.skipPlayPhase = null;
-            logs.push(`${player.name} 跳过出牌阶段`);
-            logs.push(...(await this.endPlayPhase(player.id)));
-            return logs;
-        }
-        logs.push(`进入${TurnPhase.Play}`);
-        return logs;
+        return startTurnImpl(this);
     }
     async endPlayPhase(playerId) {
-        const player = this.mustGetPlayer(playerId);
-        if (!player.alive || player.id !== this.currentPlayer.id || this.phase !== TurnPhase.Play) {
-            return [];
-        }
-        this.phase = TurnPhase.Discard;
-        const logs = [];
-        logs.push(`进入${TurnPhase.Discard}`);
-        if (!await this.shouldSkipDiscardPhase(player, logs)) {
-            // 手牌上限 = 体力值 + rules.handLimitDelta（绝境这类技能会把它抬高），统一走 getHandLimit。
-            const handLimit = getHandLimit(player);
-            if (!player.isAI && player.hand.length > handLimit) {
-                logs.push(`${player.name} 需要弃置 ${player.hand.length - handLimit} 张手牌`);
-                return logs;
-            }
-            while (player.hand.length > handLimit) {
-                const index = this.randomIndex(player.hand.length);
-                const removed = await this.removeHandCardAt(player, index);
-                if (removed) {
-                    logs.push(`${player.name} 弃置了 ${removed.type}`);
-                    await this.discardCards([removed], player, "弃置", logs);
-                }
-            }
-        }
-        if (this.staged) {
-            this.pendingTurnEndPlayer = player.id;
-        }
-        else {
-            logs.push(...(await this.finishTurn(player)));
-        }
-        return logs;
+        return endPlayPhaseImpl(this, playerId);
     }
-    /**
-     * 弃牌阶段入口的拦截点（Phase 6）：让外部武将包与声明式规则有机会跳过整个弃牌阶段。
-     *
-     * 两条路径，任一命中即跳过：
-     * 1. `discard_phase_start` 钩子把 `payload.skipDiscardPhase` 置 true（钩子自行处理"是否发动"询问）；
-     * 2. 声明式规则 `rules.skipDiscardPhaseIfNoSlash`：出牌阶段内未使用/打出过杀时，询问玩家是否发动（克己）。
-     */
     async shouldSkipDiscardPhase(player, logs) {
-        const payload = { actor: player };
-        await this.emitSkillTrigger("discard_phase_start", payload, logs);
-        if (payload.skipDiscardPhase) {
-            logs.push(`${player.name} 跳过弃牌阶段`);
-            return true;
-        }
-        const skillId = findSkillWithBooleanRule(player, "skipDiscardPhaseIfNoSlash");
-        if (!skillId || this.slashUsedThisTurn || this.slashPlayedThisTurn) {
-            return false;
-        }
-        if (!await this.shouldActivateOptionalEffect(player, skillId)) {
-            return false;
-        }
-        const displayName = resolveSkillDescriptor(skillId).displayName ?? skillId;
-        logs.push(`${player.name} 发动${displayName}，跳过弃牌阶段`);
-        return true;
+        return shouldSkipDiscardPhaseImpl(this, player, logs);
     }
     async finishTurn(player) {
-        const logs = [];
-        this.phase = TurnPhase.End;
-        logs.push(`进入${TurnPhase.End}`);
-        // Phase 8：结束阶段触发点（弃牌阶段之后、回合结束之前；闭月/据守等内置结束阶段效果之前发出）。
-        await this.emitSkillTrigger("end_phase_start", { actor: player }, logs);
-        if (this.hasSkill(player, SkillName.BiYue) && await this.shouldActivateOptionalEffect(player, SkillName.BiYue)) {
-            const drawn = this.drawCards(player.id, 1);
-            logs.push(`${player.name} 的${SkillName.BiYue}生效，摸了 ${drawn} 张牌`);
-        }
-        if (this.hasSkill(player, SkillName.JuShou) && await this.shouldActivateOptionalEffect(player, SkillName.JuShou)) {
-            const drawn = this.drawCards(player.id, 3);
-            player.faceDown = true;
-            logs.push(`${player.name} 发动${SkillName.JuShou}，摸了 ${drawn} 张牌并将武将牌翻至背面`);
-        }
-        logs.push(`${player.name} 结束回合`);
-        this.moveToNextPlayer();
-        if (this.winner !== null) {
-            return logs;
-        }
-        if (this.staged) {
-            this.pendingNextTurn = true;
-            return logs;
-        }
-        logs.push(...(await this.startTurn()));
-        return logs;
+        return finishTurnImpl(this, player);
     }
-    findTargetsByCard(playerId, cardType) {
-        if (!this.cardNeedsTarget(cardType)) {
-            return [];
-        }
-        const targets = this.players
-            .filter((player) => player.id !== playerId && player.alive)
-            .map((player) => player.id);
-        if (this.isSlashCard(cardType)) {
-            const attacker = this.mustGetPlayer(playerId);
-            return targets.filter((id) => {
-                const target = this.mustGetPlayer(id);
-                return this.canReachForSlash(attacker, target) && !this.isKongChengProtected(target, cardType);
-            });
-        }
-        if (cardType === CardType.Duel) {
-            return targets.filter((id) => !this.isKongChengProtected(this.mustGetPlayer(id), cardType));
-        }
-        if (cardType === CardType.Dismantle) {
-            return targets.filter((id) => cardUtilsHasRemovableCard(this.mustGetPlayer(id)));
-        }
-        if (cardType === CardType.Snatch) {
-            const user = this.mustGetPlayer(playerId);
-            return targets.filter((id) => {
-                const holder = this.mustGetPlayer(id);
-                if (isImmuneTo(holder, "snatch")) {
-                    return false;
-                }
-                // 顺手牵羊只能对距离 1 以内的角色使用（奇才无视该限制）
-                if (!this.canReachForDistanceOneTrick(user, holder)) {
-                    return false;
-                }
-                return cardUtilsHasRemovableCard(holder);
-            });
-        }
-        if (cardType === CardType.Collateral) {
-            return targets.filter((id) => {
-                const holder = this.mustGetPlayer(id);
-                // 借刀杀人只能对装备武器的角色使用
-                if (holder.weapon === null) {
-                    return false;
-                }
-                return true;
-            });
-        }
-        if (cardType === CardType.Indulgence || cardType === CardType.SuppliesCut) {
-            const user = this.mustGetPlayer(playerId);
-            return targets.filter((id) => {
-                const holder = this.mustGetPlayer(id);
-                if (cardType === CardType.Indulgence && isImmuneTo(holder, "indulgence")) {
-                    return false;
-                }
-                // 兵粮寸断只能对距离 1 以内的角色使用（奇才无视该限制）；乐不思蜀无距离限制
-                if (cardType === CardType.SuppliesCut && !this.canReachForDistanceOneTrick(user, holder)) {
-                    return false;
-                }
-                return !holder.delayedTricks.some((t) => t.cardType === cardType);
-            });
-        }
-        if (cardType === CardType.FireAttack) {
-            // 火攻：对一名其他角色使用，无距离限制
-            return targets;
-        }
-        if (cardType === CardType.IronChain) {
-            // 铁索连环：可对包括自己在内的存活角色使用
-            return this.players.filter((player) => player.alive).map((player) => player.id);
-        }
-        return targets;
+    findTargetsByCard(playerId, cardType, card) {
+        return findTargetsByCardImpl(this, playerId, cardType, card);
     }
     drawCards(playerId, count) {
-        const player = this.mustGetPlayer(playerId);
-        let drawn = 0;
-        for (let i = 0; i < count; i += 1) {
-            const card = this.drawCard();
-            if (!card) {
-                break;
-            }
-            player.hand.push(card);
-            drawn += 1;
-        }
-        return drawn;
+        return drawCardsImpl(this, playerId, count);
     }
-    /**
-     * Phase 10：牌因"弃置/判定"进入弃牌堆的中央入口——逐张置入并发出 `card_discarded`
-     * 触发点（`actor` 为牌的原主，`reason` 为"弃置"/"判定"），钩子可在此时把牌从弃牌堆取走
-     * （如落英）。调用方负责先把牌从原区域移出（`removeHandCardAt` 等）；本方法只负责入堆+发触发点。
-     * "使用/打出"的牌入堆不要走这里（直接 `discardPile.push`），否则落英会误触发；
-     * 装备重建牌、拼点牌、洛神红牌同样不走这里。
-     */
     async discardCards(cards, actor, reason, logs) {
-        for (const card of cards) {
-            this.discardPile.push(card);
-            await this.emitSkillTrigger("card_discarded", { actor, card, reason }, logs);
-        }
+        return discardCardsImpl(this, cards, actor, reason, logs);
     }
     drawCard() {
-        if (this.deck.length === 0) {
-            if (this.discardPile.length === 0) {
-                return null;
-            }
-            this.deck = shuffle(this.discardPile, this.rng);
-            this.discardPile = [];
-        }
-        const card = this.deck.shift();
-        return card ?? null;
+        return drawCardImpl(this);
     }
     async drawJudgmentCard(reason, logs, owner) {
-        let card = this.drawCard();
-        if (!card) {
-            logs.push(`${reason}无法判定：牌堆为空`);
-            return null;
-        }
-        const suitNames = { heart: "红桃", diamond: "方片", club: "梅花", spade: "黑桃", none: "无花色" };
-        logs.push(`${reason}判定牌：${suitNames[card.suit]}${card.rank} ${card.type}`);
-        // Phase 10：判定牌入弃牌堆即发 card_discarded（actor 为判定归属者；落英等技能可此时获得之）。
-        // 注意：此时判定尚未结算（改判/天妒在后），落英先于天妒获得是既定顺序。
-        await this.discardCards([card], owner ?? this.currentPlayer, "判定", logs);
-        // 拦截点 judgment：外部包可替换判定牌实现"改判"。钩子自己负责把替换牌从原区域移除，
-        // 引擎负责把替换牌置入弃牌堆并接管后续（与内置鬼才的处理方式一致）。
-        const judgmentPayload = { ...(owner ? { actor: owner } : {}), reason, card, judgmentCard: card };
-        await this.emitSkillTrigger("judgment", judgmentPayload, logs);
-        if (judgmentPayload.judgmentCard && judgmentPayload.judgmentCard.id !== card.id) {
-            const replacement = judgmentPayload.judgmentCard;
-            // 兜底：替换牌若还留在其他区域（外部钩子漏移除），先清掉再入弃牌堆，保证单区唯一
-            const cleaned = this.removeCardFromAllZones(replacement.id);
-            logs.push(`${reason}判定牌被替换：${describeCard(card)} → ${describeCard(replacement)}`);
-            // 替换牌成为新的判定牌（原主未知，按判定归属者计 actor）。
-            await this.discardCards([replacement], owner ?? this.currentPlayer, "判定", logs);
-            if (cleaned > 0) {
-                logs.push(`${reason}改判替换牌残留在其他区域，已清理 ${cleaned} 处`);
-            }
-            card = replacement;
-        }
-        const guiCaiPlayer = this.players.find((item) => item.alive && this.hasSkill(item, SkillName.GuiCai));
-        if (guiCaiPlayer) {
-            const sources = this.buildUsableSources(guiCaiPlayer);
-            if (sources.length > 0) {
-                const decision = await this.decide({
-                    kind: "choose-discard",
-                    requestId: this.nextInteractionId(),
-                    playerId: guiCaiPlayer.id,
-                    reason: `${reason}：${guiCaiPlayer.name} 是否发动${SkillName.GuiCai}，用手牌替换判定牌？`,
-                    sources,
-                    count: 1,
-                    allowPass: true,
-                    passLabel: `不发动${SkillName.GuiCai}`,
-                });
-                if (decision.choice === "card") {
-                    const replacement = await this.removeUsableCardBySourceId(guiCaiPlayer, decision.sourceId);
-                    if (replacement) {
-                        logs.push(`${guiCaiPlayer.name} 发动${SkillName.GuiCai}，以 ${describeCard(replacement)} 替换判定牌 ${describeCard(card)}`);
-                        // 替换牌出自鬼才持有者的手牌，actor 计其原主。
-                        await this.discardCards([replacement], guiCaiPlayer, "判定", logs);
-                        card = replacement;
-                    }
-                }
-            }
-        }
-        if (owner && this.hasSkill(owner, SkillName.TianDu) && await this.shouldActivateOptionalEffect(owner, SkillName.TianDu)) {
-            const index = this.discardPile.findIndex((item) => item.id === card.id);
-            if (index >= 0) {
-                const [obtained] = this.discardPile.splice(index, 1);
-                if (obtained) {
-                    owner.hand.push(obtained);
-                    logs.push(`${owner.name} 的${SkillName.TianDu}生效，获得判定牌`);
-                }
-            }
-        }
-        return card;
+        return drawJudgmentCardImpl(this, reason, logs, owner);
     }
     moveToNextPlayer() {
-        const livingPlayers = this.players.filter((player) => player.alive);
-        if (livingPlayers.length <= 1) {
-            this.resolveWinner();
-            return;
-        }
-        let moved = false;
-        // Phase 9：轮次推进——遍历经过本轮起始座位即一轮结束（起始玩家已阵亡时，
-        // 遍历会直接越过其座位，轮次照常推进，锚点顺延到落点座位）。
-        let wrapped = false;
-        for (let i = 0; i < this.players.length; i += 1) {
-            this.currentPlayerIndex = (this.currentPlayerIndex + 1) % this.players.length;
-            if (this.currentPlayerIndex === this.roundStartIndex) {
-                wrapped = true;
-            }
-            if (this.players[this.currentPlayerIndex]?.alive) {
-                moved = true;
-                break;
-            }
-        }
-        if (moved) {
-            this.turn += 1;
-            if (wrapped) {
-                this.round += 1;
-                this.roundStartIndex = this.currentPlayerIndex;
-                this.skillUsedThisRound = new Map();
-            }
-        }
+        return moveToNextPlayerImpl(this);
     }
     async advanceIfCurrentPlayerDead(logs) {
-        if (this.winner !== null) {
-            return;
-        }
-        const current = this.players[this.currentPlayerIndex];
-        if (current?.alive) {
-            return;
-        }
-        this.moveToNextPlayer();
-        if (this.winner !== null) {
-            return;
-        }
-        if (this.staged) {
-            this.pendingNextTurn = true;
-            return;
-        }
-        logs.push(...(await this.startTurn()));
+        return advanceIfCurrentPlayerDeadImpl(this, logs);
     }
     normalizeInitOptions(options) {
-        const playerCountSource = options.playerCount ?? ((options.aiCount ?? defaultInitOptions.aiCount) + 1);
-        const playerCount = Math.min(6, Math.max(2, Math.floor(playerCountSource)));
-        const aiCount = playerCount - 1;
-        const openingHandCount = options.openingHandCount ?? defaultInitOptions.openingHandCount;
-        const humanName = options.humanName ?? defaultInitOptions.humanName;
-        const humanRole = options.humanRole ?? defaultInitOptions.humanRole;
-        const humanGeneral = options.humanGeneral ?? defaultInitOptions.humanGeneral;
-        return {
-            playerCount,
-            aiCount,
-            openingHandCount: Math.min(6, Math.max(3, Math.floor(openingHandCount))),
-            humanName,
-            humanRole,
-            humanGeneral,
-        };
+        return normalizeInitOptionsImpl(this, options);
     }
     createPlayer(id, name, isAI, general, role) {
-        return {
-            id,
-            name,
-            role,
-            gender: general.gender,
-            general: general.name,
-            skills: [...general.skills],
-            isAI,
-            hp: general.maxHp,
-            maxHp: general.maxHp,
-            hand: [],
-            weapon: null,
-            armor: null,
-            defenseHorse: null,
-            attackHorse: null,
-            treasure: null,
-            treasureCards: [],
-            delayedTricks: [],
-            alive: true,
-            faceDown: false,
-            chained: false,
-        };
+        return createPlayerImpl(this, id, name, isAI, general, role);
     }
     mustGetPlayer(id) {
         const player = this.players.find((item) => item.id === id);
@@ -2414,139 +592,111 @@ export class SanGuoGame {
         return Math.floor(this.rng() * length);
     }
     async discardFromPlayerHand(player, count, logs) {
-        let discarded = 0;
-        const discardLogs = [];
-        for (let i = 0; i < count && player.hand.length > 0; i += 1) {
-            const index = this.randomIndex(player.hand.length);
-            const removed = await this.removeHandCardAt(player, index);
-            if (removed) {
-                await this.discardCards([removed], player, "弃置", discardLogs);
-                discarded += 1;
-            }
-        }
-        if (discarded > 0) {
-            logs.push(`${player.name} 弃置了 ${discarded} 张手牌`);
-            logs.push(...discardLogs);
-        }
-        return discarded;
+        return discardFromPlayerHandImpl(this, player, count, logs);
     }
     // 集中式手牌移除：所有“失去手牌”的路径统一走这里，便于触发连营。
     async removeHandCardAt(player, index, logs) {
-        const removed = player.hand.splice(index, 1)[0];
-        if (removed) {
-            // 拦截点 hand_card_lost：只通知，不改变移除结果。
-            // 注意：调用方未传 logs 时，钩子产生的日志会被丢弃（不进入对局日志）。
-            await this.emitSkillTrigger("hand_card_lost", { actor: player, card: removed }, logs ?? []);
-            await this.checkLianYing(player, logs);
-        }
-        return removed;
+        return removeHandCardAtImpl(this, player, index, logs);
     }
     // 连营：失去最后一张手牌时可摸一张牌。
     async checkLianYing(player, logs) {
-        if (this.winner !== null || !player.alive || player.hand.length > 0) {
-            return;
-        }
-        if (!this.hasSkill(player, SkillName.LianYing)) {
-            return;
-        }
-        if (!await this.shouldActivateOptionalEffect(player, SkillName.LianYing)) {
-            return;
-        }
-        const drawn = this.drawCards(player.id, 1);
-        if (drawn > 0 && logs) {
-            logs.push(`${player.name} 的${SkillName.LianYing}生效，失去最后手牌后摸了 ${drawn} 张牌`);
-        }
+        return checkLianYingImpl(this, player, logs);
     }
     // 突袭/其他技能用：从目标获得 1 张随机手牌（不取装备）。
     async takeRandomHandCard(player, receiver) {
-        if (player.hand.length === 0) {
-            return undefined;
-        }
-        const index = this.randomIndex(player.hand.length);
-        const removed = await this.removeHandCardAt(player, index);
-        if (removed) {
-            receiver.hand.push(removed);
-        }
-        return removed;
+        return takeRandomHandCardImpl(this, player, receiver);
     }
     drawTopCards(count) {
-        const drawn = [];
-        for (let i = 0; i < count; i += 1) {
-            const card = this.drawCard();
-            if (!card) {
-                break;
-            }
-            drawn.push(card);
-        }
-        return drawn;
+        return drawTopCardsImpl(this, count);
     }
     placeCardsOnTop(cards) {
-        for (let i = cards.length - 1; i >= 0; i -= 1) {
-            const card = cards[i];
-            if (card) {
-                this.deck.unshift(card);
-            }
-        }
+        return placeCardsOnTopImpl(this, cards);
     }
     placeCardsOnBottom(cards) {
-        this.deck.push(...cards);
+        return placeCardsOnBottomImpl(this, cards);
+    }
+    /** Phase 11：只看牌堆顶 N 张（不取走）。 */
+    peekTopCards(count) {
+        return peekTopCardsImpl(this, count);
+    }
+    /** Phase 11：只看牌堆底 N 张（不取走）。 */
+    peekBottomCards(count) {
+        return peekBottomCardsImpl(this, count);
+    }
+    /** Phase 11：从牌堆底取 N 张。 */
+    drawBottomCards(count) {
+        return drawBottomCardsImpl(this, count);
+    }
+    /** Phase 11：把牌交给其他角色（发 `card_given`）。 */
+    async giveCards(from, to, cards, reason, logs) {
+        return giveCardsImpl(this, from, to, cards, reason, logs);
+    }
+    /** Phase 11：回复体力（发 `heal`；返回实际回复量）。 */
+    async healPlayer(target, amount, source, reason, logs) {
+        return healPlayerImpl(this, target, amount, source, reason, logs);
+    }
+    /** Phase 11：失去体力（发 `hp_lost`；调用方随后结算死亡/胜负）。 */
+    async loseHp(player, amount, reason, logs) {
+        return loseHpImpl(this, player, amount, reason, logs);
+    }
+    /** Phase 11：记一次"本回合使用过【杀】"（按玩家计数；不计入次数的杀不计）。 */
+    noteSlashUsed(player, card) {
+        return noteSlashUsedImpl(this, player, card);
+    }
+    /** Phase 11：拼点（双方随机亮一张手牌比点数，赢家获得两张拼点牌；结算后发 `pindian_resolved`）。 */
+    async pindian(initiator, target, logs) {
+        const result = await pindianImpl(this, initiator, target, logs);
+        if (result) {
+            await this.emitSkillTrigger("pindian_resolved", {
+                actor: initiator,
+                target,
+                winner: result.winner,
+                initiatorCard: result.initiatorCard,
+                targetCard: result.targetCard,
+                reason: "拼点",
+            }, logs);
+        }
+        return result;
+    }
+    /** Phase 11：登记本回合的【杀】动态加成（天义/枪舞/诈降等）。 */
+    addSlashBonus(player, bonus) {
+        const list = this.slashBonusThisTurn.get(player.id) ?? [];
+        list.push(bonus);
+        this.slashBonusThisTurn.set(player.id, list);
+    }
+    /** Phase 11：本回合内禁该角色使用【杀】（天义拼点落败）。 */
+    banSlashForTurn(player) {
+        this.slashBannedThisTurn.add(player.id);
+    }
+    /** Phase 11：本回合内把两名角色的距离视为指定值（奋迅；双向存储）。 */
+    setDistanceForTurn(attacker, target, distance) {
+        const forward = this.distanceOverrideThisTurn.get(attacker.id) ?? new Map();
+        forward.set(target.id, distance);
+        this.distanceOverrideThisTurn.set(attacker.id, forward);
+        const backward = this.distanceOverrideThisTurn.get(target.id) ?? new Map();
+        backward.set(attacker.id, distance);
+        this.distanceOverrideThisTurn.set(target.id, backward);
+    }
+    /** Phase 11：本回合内该角色不能对其他角色使用牌（自守第 1 版/雉盗）。 */
+    setCannotTargetOthers(player) {
+        this.cannotTargetOthersThisTurn.add(player.id);
+    }
+    /** Phase 11：查本回合是否已被禁指定他人。 */
+    isTargetingOthersBlocked(player) {
+        return this.cannotTargetOthersThisTurn.has(player.id);
+    }
+    /** Phase 11：给目标的手牌上限加修正（流矢 -1；存在玩家对象上，快照/UI 与引擎一致）。 */
+    addHandLimitDelta(target, delta) {
+        target.handLimitDeltaExtra = (target.handLimitDeltaExtra ?? 0) + delta;
     }
     async emitSkillTrigger(trigger, payload, logs) {
-        const hooks = this.skillHooks[trigger];
-        for (const hook of hooks) {
-            await hook(payload, logs);
-        }
+        return emitSkillTriggerImpl(this, trigger, payload, logs);
     }
     async applyDamage(source, target, amount, reason, logs, damageCard, damageKind, isChainSpread = false) {
-        const payload = {
-            source,
-            target,
-            damage: amount,
-            reason,
-            ...(damageCard ? { card: damageCard } : {}),
-        };
-        await this.emitSkillTrigger("before_damage", payload, logs);
-        let finalDamage = Math.max(0, payload.damage ?? 0);
-        if (target.armor === CardType.SilverLion && finalDamage > 1) {
-            finalDamage = 1;
-            logs.push(`${target.name} 的白银狮子生效，本次伤害改为 1`);
-        }
-        if (finalDamage === 0) {
-            logs.push(`${target.name} 未受到伤害`);
-            return;
-        }
-        target.hp -= finalDamage;
-        // 记录击杀归属：伤害来源即"凶手"，无来源伤害（闪电、苦肉等 source === target）记 null。
-        this.noteDamageSource(source && source.id !== target.id ? source.id : null, target.id);
-        logs.push(`${target.name} 受到 ${finalDamage} 点伤害，当前体力 ${Math.max(target.hp, 0)}`);
-        // 铁索连环传导：处于连环状态的角色受到属性伤害时，其他连环角色受到等量同属性伤害（单波次，不递归）。
-        // 属性伤害结算完成后，受到影响的所有角色（含被传导者）立即重置武将牌、脱离连环状态。
-        if (!isChainSpread && target.chained) {
-            const kind = damageKind ?? attributeDamageKind(damageCard?.type);
-            if (kind) {
-                const kindLabel = kind === "fire" ? "火焰" : "雷电";
-                target.chained = false;
-                logs.push(`${target.name} 受到${kindLabel}属性伤害，铁索连环状态重置`);
-                const others = this.players.filter((p) => p.alive && p.chained && p.id !== target.id);
-                for (const other of others) {
-                    other.chained = false;
-                    logs.push(`铁索连环传导：${other.name} 受到 ${finalDamage} 点${kindLabel}伤害，铁索连环状态重置`);
-                    await this.applyDamage(source, other, finalDamage, "铁索连环", logs, damageCard, kind, true);
-                }
-            }
-        }
-        // after_damage 钩子看到的是实际造成的伤害（白银狮子等压过之后的值），而非原始数值
-        payload.damage = finalDamage;
-        await this.emitSkillTrigger("after_damage", payload, logs);
+        return applyDamageImpl(this, source, target, amount, reason, logs, damageCard, damageKind, isChainSpread);
     }
     isKongChengProtected(target, cardType) {
-        if (this.isSlashCard(cardType)) {
-            return isImmuneTo(target, "slash");
-        }
-        if (cardType === CardType.Duel) {
-            return isImmuneTo(target, "duel");
-        }
-        return false;
+        return isKongChengProtectedImpl(this, target, cardType);
     }
     // ===== 以下为从本类拆出到独立模块的方法的薄封装（行为不变） =====
     buildRoleList(playerCount) {
@@ -2578,17 +728,8 @@ export class SanGuoGame {
     hasRemovableCard(player) {
         return cardUtilsHasRemovableCard(player);
     }
-    /** 主公 +1 体力上限：总人数 ≥ 4 时生效（rules.md §3.4）。 */
     applyLordBonus() {
-        if (this.players.length < 4) {
-            return;
-        }
-        const lord = this.players.find((player) => player.role === PlayerRole.Lord);
-        if (!lord) {
-            return;
-        }
-        lord.maxHp += 1;
-        lord.hp += 1;
+        return applyLordBonusImpl(this);
     }
     shouldActivateOptionalEffect(player, effect) {
         return playerShouldActivateOptionalEffect(this, player, effect);
@@ -2669,8 +810,24 @@ export class SanGuoGame {
     cardNeedsTarget(cardType) {
         return cardNeedsTargetImpl(cardType);
     }
-    canReachForSlash(attacker, target) {
-        return canReachForSlashImpl(this, attacker, target);
+    canReachForSlash(attacker, target, card) {
+        return canReachForSlashImpl(this, attacker, target, card);
+    }
+    /** Phase 11：两名角色的距离（先查本回合距离改写，再按座位环 + 马匹 + 静态修正算）。 */
+    getDistance(attacker, target) {
+        return computeDistanceImpl(this, attacker, target);
+    }
+    /** Phase 11：角色的攻击范围（武器决定）。 */
+    getAttackRange(player) {
+        return getAttackRangeImpl(player);
+    }
+    /** Phase 11：按武将名取势力（内置与外部包通用）。 */
+    getKingdom(player) {
+        return getPlayerKingdomImpl(this, player);
+    }
+    /** Phase 11：存活角色的势力数（自守的 X）。 */
+    countKingdoms() {
+        return new Set(this.players.filter((player) => player.alive).map((player) => this.getKingdom(player))).size;
     }
     canReachForDistanceOneTrick(user, target) {
         return canReachForDistanceOneTrickImpl(this, user, target);
@@ -2694,6 +851,11 @@ export class SanGuoGame {
      * 源牌的花色/类型由调用方负责（移出手牌、进弃牌堆），这里只负责"当成杀打出去"。
      */
     async useSlash(attacker, target, options = {}) {
+        // Phase 11：经此入口的杀统一计入本回合使用次数（按玩家计；转换技不再另行记数，
+        // 避免 `resolveConversionUse` 与此处重复记两次）。slashLimitExempt（咆哮）也照常
+        // 记数：canPlaySlashInTurn 对豁免玩家提前返回 true 不受计数影响，而
+        // slashUsedThisTurn 布尔量是克己等判定的依据，跳过会误判（issue #17）。
+        this.noteSlashUsed(attacker, options.card);
         const logs = await this.resolveSlash(attacker, target, options.fromSerpent ?? false, options.kind ?? "normal", options.card);
         logs.push(...(await this.resolveDeaths()));
         logs.push(...this.resolveWinner());
@@ -2736,7 +898,7 @@ export class SanGuoGame {
     resolveSingleDelayedJudgment(player, index) {
         return resolveSingleDelayedJudgmentImpl(this, player, index);
     }
-    resolvePeachGarden(user) {
+    async resolvePeachGarden(user) {
         return resolvePeachGardenImpl(this, user);
     }
     resolveHarvest(user) {
@@ -2749,91 +911,34 @@ export class SanGuoGame {
         return resolveDeathsImpl(this);
     }
     damageCreditMap() {
-        this.damageCredit ??= new Map();
-        return this.damageCredit;
+        return damageCreditMapImpl(this);
     }
-    /**
-     * 把一张牌从所有已知区域移除（牌堆/弃牌堆/所有人手牌/木牛流马存牌），返回移除数量。
-     * 外部改判钩子漏移除时的兜底：保证同一张牌只存在于一个区域。
-     */
     removeCardFromAllZones(cardId) {
-        let removed = 0;
-        const sweep = (pool) => {
-            for (let index = pool.length - 1; index >= 0; index -= 1) {
-                if (pool[index]?.id === cardId) {
-                    pool.splice(index, 1);
-                    removed += 1;
-                }
-            }
-        };
-        sweep(this.deck);
-        sweep(this.discardPile);
-        for (const player of this.players) {
-            sweep(player.hand);
-            sweep(player.treasureCards);
-        }
-        return removed;
+        return removeCardFromAllZonesImpl(this, cardId);
     }
     oxStoredTurnMap() {
-        this.woodenOxStoredTurn ??= new Map();
-        return this.woodenOxStoredTurn;
+        return oxStoredTurnMapImpl(this);
     }
     aiTurnSeenStatesSet() {
-        this.aiTurnSeenStates ??= new Set();
-        return this.aiTurnSeenStates;
+        return aiTurnSeenStatesSetImpl(this);
     }
-    /** 木牛流马取出资格：本回合刚置入的牌本回合不能取出（防置入/取出空转）。 */
     canTakeStoredCard(card) {
-        return (this.oxStoredTurnMap().get(card.id) ?? -1) < this.turn;
+        return canTakeStoredCardImpl(this, card);
     }
     buildAiTurnProgressKey() {
-        const parts = [`t${this.turn}`, `p${this.phase}`, `d${this.deck.length}`, `x${this.discardPile.length}`];
-        for (const player of this.players) {
-            parts.push([
-                player.id,
-                player.alive ? 1 : 0,
-                player.hp,
-                player.hand.map((card) => card.id).join(","),
-                player.weapon ?? "",
-                player.armor ?? "",
-                player.defenseHorse ?? "",
-                player.attackHorse ?? "",
-                player.treasure ?? "",
-                player.treasureCards.map((card) => card.id).join(","),
-                player.chained ? 1 : 0,
-            ].join("|"));
-        }
-        return parts.join("#");
+        return buildAiTurnProgressKeyImpl(this);
     }
-    /**
-     * AI 驱动每执行一个动作后调用：当前局面若本回合已出现过则返回 true
-     *（决策器在零收益打转，调用方应强制结束出牌），否则记录并返回 false。
-     */
     noteAiTurnProgress() {
-        const seen = this.aiTurnSeenStatesSet();
-        const key = this.buildAiTurnProgressKey();
-        if (seen.has(key)) {
-            return true;
-        }
-        if (seen.size > 1000) {
-            seen.clear();
-        }
-        seen.add(key);
-        return false;
+        return noteAiTurnProgressImpl(this);
     }
-    /** AI 驱动在回合开始时调用：清空局面记录并记下初始局面。 */
     beginAiTurnProgress() {
-        this.aiTurnSeenStatesSet().clear();
-        this.noteAiTurnProgress();
+        return beginAiTurnProgressImpl(this);
     }
     noteDamageSource(sourceId, targetId) {
-        this.damageCreditMap().set(targetId, sourceId);
+        return noteDamageSourceImpl(this, sourceId, targetId);
     }
     takeDamageSource(targetId) {
-        const map = this.damageCreditMap();
-        const sourceId = map.get(targetId) ?? null;
-        map.delete(targetId);
-        return sourceId;
+        return takeDamageSourceImpl(this, targetId);
     }
     resolveWinner() {
         return resolveWinnerImpl(this);

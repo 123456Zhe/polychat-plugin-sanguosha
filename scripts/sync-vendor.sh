@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 从 CLI-SanGuoSha 仓库重建 vendor 快照（编译产物 + rules.md + webui）。
+# 从 CLI-SanGuoSha 仓库重建 vendor 快照（编译产物 + rules.md + webui + 武将包 generals/）。
 # 用法：GAME_REPO=/path/to/CLI-SanGuoSha ./scripts/sync-vendor.sh
 set -euo pipefail
 
@@ -33,10 +33,14 @@ cp "$GAME_REPO/rules.md" "$ROOT/rules.md"
 rm -rf "$ROOT/webui" && mkdir -p "$ROOT/webui/assets"
 cp "$GAME_REPO/webui/dist/index.html" "$ROOT/webui/"
 cp "$GAME_REPO/webui/dist/assets/"* "$ROOT/webui/assets/"
+# 外部武将包：上游 generals/ 是 TS 源码（.skill.ts 依赖 tsx 运行时），插件是纯 node 进程，
+# 因此用上游的 esbuild 转译成 .skill.mjs / .js 再放进插件根目录 generals/（index.js 建房前加载）。
+# 需先在 GAME_REPO 执行过 npm install（auto-sync.sh 已做）。
+node "$ROOT/scripts/build-generals.mjs" "$GAME_REPO" "$ROOT/generals"
 # 记录快照来源（上游 commit + 同步时间），供核对版本
 {
   echo "upstream: $(cd "$GAME_REPO" && git rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "synced_at: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 } > "$ROOT/vendor/VENDOR_VERSION"
 
-echo "vendor 快照已更新（engine/agent/network/devlog + rules.md + webui）"
+echo "vendor 快照已更新（engine/agent/network/devlog + rules.md + webui + generals）"

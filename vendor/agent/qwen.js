@@ -54,15 +54,17 @@ const getApiKey = (provided) => {
         return provided.trim();
     }
     loadStepPlanEnv();
-    const envKey = process.env.STEP_PLAN_API_KEY;
+    // 三国杀对局 AI 优先用 SG_LLM_*（与 muse-shim 共用的 STEP_PLAN_* 解耦，避免互相覆盖）。
+    const envKey = process.env.SG_LLM_API_KEY ?? process.env.STEP_PLAN_API_KEY;
     if (!envKey) {
-        throw new Error("未配置 STEP_PLAN_API_KEY，请在项目 .env、环境变量或 ~/.zshrc 中设置");
+        throw new Error("未配置 SG_LLM_API_KEY（或 STEP_PLAN_API_KEY），请在项目 .env、环境变量或 ~/.zshrc 中设置");
     }
     return envKey;
 };
 const normalizeBaseUrl = (input) => {
     parseEnvFile(resolve(process.cwd(), ".env"));
     const raw = (input ??
+        process.env.SG_LLM_BASE_URL ??
         process.env.STEP_PLAN_BASE_URL ??
         DEFAULT_STEP_PLAN_BASE_URL)
         .trim()
@@ -213,6 +215,7 @@ export const callQwen35PlusDetailed = async (messages, options = {}) => {
     const apiKey = getApiKey(options.apiKey);
     parseEnvFile(resolve(process.cwd(), ".env"));
     const model = options.model ??
+        process.env.SG_LLM_MODEL ??
         process.env.STEP_PLAN_MODEL ??
         DEFAULT_STEP_PLAN_MODEL;
     const baseUrl = normalizeBaseUrl(options.baseUrl);

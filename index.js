@@ -7,7 +7,9 @@
 // 架构：
 //   - 进程内运行三国杀 GameServer（vendor/，来自 CLI-SanGuoSha 编译产物），监听
 //     127.0.0.1 随机端口，复用其全部能力（AI 驱动/断线托管/重连/同机校验/自动下一局）。
-//   - `GET /api/sanguosha/*` 由插件路由提供：静态页（注入 WS 路径）+ `/me`（会话账号名）。
+//   - `GET /api/sanguosha/*` 由插件路由提供：对局页 index.html（注入 WS 路径）+ `assets/*`（Vite 产物）+ `/me`（会话账号名）。
+//   - 外部武将包：`generals/`（sync-vendor.sh 从上游 generals/ 转译而来）在首次建房前加载一次，
+//     对齐上游 host 的 `--generals-pool=all`；配置 `generalsPool: 'builtin'` 可只用内置池。
 //   - `WS /api/sanguosha/ws?room=<key>` 走 server.on('upgrade')（onebot 同款模式）：
 //     cookie/Bearer 会话鉴权后，WS 消息与 TCP GameServer 双向透传（换行 JSON 协议原样复用），
 //     join 名字强制替换为 polychat 账号名，source 消息补浏览器真实 IP + 插件下发的设备标识（不信任客户端 machineId）。
@@ -20,9 +22,21 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 import { GameServer } from './vendor/network/server.js';
-import { JsonLineParser } from './vendor/network/line-parser.js';
+import { JsonLineParser, MAX_LINE_CHARS } from './vendor/network/line-parser.js';
+import { loadGeneralPacks } from './vendor/engine/general-pack.js';
 
 const PLUGIN_ROOT = dirname(fileURLToPath(import.meta.url));
+
+// ── WS 透传的大小/队列上限（与 GameServer 换行 JSON 协议对齐） ──
+// GameServer 侧 JsonLineParser 单行上限是 MAX_LINE_CHARS（1M 字符），超限即断连；插件层若用 ws 默认的
+// 100 MiB maxPayload 再无上限缓冲，就绕开了这道防护，大消息会在与 PolyChat 同进程的插件里先被整条缓存、复制。
+// 因此：WS 帧上限与协议对齐（UTF-8 每字符最多 4 字节，按字节放宽到 4 倍再由字符数精确校验），
+// TCP 未就绪时的 pending 队列限条数/总量，两个方向的发送缓冲过高（慢消费者）都直接断开。
+const MAX_WS_MESSAGE_CHARS = MAX_LINE_CHARS;
+const WS_MAX_PAYLOAD_BYTES = MAX_LINE_CHARS * 4;
+const MAX_PENDING_MESSAGES = 64;
+const MAX_PENDING_CHARS = MAX_LINE_CHARS * 2;
+const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
 
 // 与核心一致的会话鉴权（cookie polychat_session 或 Authorization: Bearer）。
 function sessionUserOf(req, db) {
@@ -110,6 +124,7 @@ const DEFAULT_CONFIG = {
   aiDriver: 'simple',       // qwen | ollama | simple（仅用于断线托管；开局前不占 AI 座位）
   allowMultiSource: false,  // 同一台机器是否允许多个座位（原版同机单账号校验）
   chatEvents: true,         // 建房/回收/结束/续局是否向聊天室发公告
+  generalsPool: 'all',      // all = 内置 + generals/ 外部武将包（对齐上游 --generals-pool=all）；builtin = 只用内置池
 };
 
 function staticFile(req, res, url, name) {
@@ -137,10 +152,31 @@ export default {
     const { registry, db, eventBus, server, json, requireUser, hydrateMessages, broadcast, publicBaseUrl, pluginConfig } = ctx;
     const cfg = { ...DEFAULT_CONFIG, ...pluginConfig };
 
-    /** roomKey -> { server, port, chatRoomId, creatorId, playerCount, aiCount, lastActiveAt, wsClients, gameOverNotified } */
+    /** roomKey -> { server, port, chatRoomId, creatorId, playerCount, aiCount, lastActiveAt, emptySince, wsClients, gameOverNotified } */
     const rooms = new Map();
     const pendingRooms = new Set(); // 正在 listen() 的 roomKey：防两条 /sanguosha 同时到达建出两个 GameServer
     const roomWsServers = new Map(); // roomKey -> WebSocketServer (noServer)
+
+    // ── 外部武将包：与上游 host 一致，必须在构造 GameServer（读取武将池）之前加载完成。
+    //    武将池是 vendor 引擎的进程级全局状态，所有房间共用，只需加载一次；首次建房时惰性触发。
+    //    generals/ 来自 sync-vendor.sh 对本仓库上游 generals/ 的转译快照，与 vendor/ 同等可信。 ──
+    const generalsPool = cfg.generalsPool === 'builtin' ? 'builtin' : 'all';
+    let generalsReady = null;
+    function ensureGeneralPacks() {
+      generalsReady ??= loadGeneralPacks({
+        dir: join(PLUGIN_ROOT, 'generals'),
+        pool: generalsPool,
+        log: (line) => console.log(`[sanguosha] ${line}`),
+      }).then((report) => {
+        for (const error of report.errors) console.warn(`[sanguosha] 武将包加载失败 ${error.pack}：${error.message}`);
+        console.log(`[sanguosha] 武将池：${generalsPool}，外部武将包 ${report.loaded.length} 个`);
+        return report;
+      }).catch((error) => {
+        generalsReady = null; // 允许下次建房重试
+        throw error;
+      });
+      return generalsReady;
+    }
 
     // ── 聊天室公告：与核心 POST /api/rooms/:id/messages 完全一致的落库 + 广播 ──
     const MESSAGE_SELECT = `SELECT messages.id, messages.content, messages.created_at, messages.reply_to, messages.thread_root, messages.edited_at, messages.deleted_at,
@@ -168,6 +204,7 @@ export default {
         // 同步占位：本函数的同步前缀与调用方的 rooms/pendingRooms 检查在同一 tick 内执行，
         // 因此第二条 /sanguosha 一定能看到 pending 标记，不会再建第二个 GameServer。
         pendingRooms.add(roomKey);
+        await ensureGeneralPacks();
         gameServer = new GameServer({
           host: '127.0.0.1',
           port: 0,
@@ -193,6 +230,9 @@ export default {
           playerCount,
           aiCount: aiCount || 0,
           lastActiveAt: Date.now(),
+          // 房间变空的时刻（null = 有人在线）。空闲回收按「连续无人在线多久」计时，
+          // 而不是按最后一次有人连上的时间——否则长对局全员同时掉线会被下一次心跳立即回收。
+          emptySince: Date.now(),
           wsClients: new Set(),
           gameOverNotified: false, // 对局结束是否已向聊天室发过「确认续局」公告
         };
@@ -300,9 +340,6 @@ export default {
         res.end(html);
         return;
       }
-      if (tail === 'app.js' || tail === 'style.css') {
-        return staticFile(req, res, url, tail);
-      }
       // webui 构建资产：assets/ 下的任意静态文件（Vite 产物不止 index-*，还有 chunk/图片/字体），
       // 具体放行规则见 isSafeAssetName（防 ../ 穿越与敏感后缀）。
       if (tail.startsWith('assets/')) {
@@ -336,14 +373,20 @@ export default {
         socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return socket.destroy();
       }
-      const wss = roomWsServers.get(roomKey) ?? (roomWsServers.set(roomKey, new WebSocketServer({ noServer: true })), roomWsServers.get(roomKey));
+      const wss = roomWsServers.get(roomKey)
+        ?? (roomWsServers.set(roomKey, new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES })), roomWsServers.get(roomKey));
       const ip = clientIpOf(req);
       wss.handleUpgrade(req, socket, head, (ws) => {
         ws.isAlive = true; // 心跳存活标记；pong 回包时复位（WSS 懒创建，监听必须挂在这里，setup 末尾遍历的是空 map）
         ws.on('pong', () => { ws.isAlive = true; });
         room.wsClients.add(ws);
         room.lastActiveAt = Date.now();
-        ws.on('close', () => { room.wsClients.delete(ws); });
+        room.emptySince = null;
+        ws.on('close', () => {
+          room.wsClients.delete(ws);
+          room.lastActiveAt = Date.now();
+          if (room.wsClients.size === 0 && room.emptySince === null) room.emptySince = Date.now();
+        });
         pipeToGame(ws, room, user, ip, deviceId);
       });
     };
@@ -354,23 +397,79 @@ export default {
       const tcp = createConnection({ host: '127.0.0.1', port: room.port });
       const parser = new JsonLineParser();
       let tcpReady = false;
+      let closed = false;
       const pending = [];
+      let pendingChars = 0;
+      // 超限/异常时同时断开两端（1009 = Message Too Big，1008 = Policy Violation）。
+      const abort = (code, reason) => {
+        if (closed) return;
+        closed = true;
+        pending.length = 0;
+        pendingChars = 0;
+        tcp.destroy();
+        try { ws.close(code, reason); } catch { ws.terminate(); }
+      };
+      const enqueue = (text) => {
+        if (pending.length >= MAX_PENDING_MESSAGES || pendingChars + text.length > MAX_PENDING_CHARS) {
+          abort(1008, 'pending queue overflow');
+          return false;
+        }
+        pending.push(text);
+        pendingChars += text.length;
+        return true;
+      };
       const flush = () => {
         while (tcpReady && pending.length > 0 && !tcp.destroyed) {
           const text = pending.shift();
-          if (text !== undefined) tcp.write(`${text}\n`);
+          if (text === undefined) continue;
+          pendingChars -= text.length;
+          tcp.write(`${text}\n`);
         }
+        // 背压：GameServer 读得慢、写缓冲积压过高时断开该连接，避免在插件进程里无限堆积。
+        if (!closed && tcp.writableLength > MAX_BUFFERED_BYTES) abort(1008, 'game server backpressure');
       };
       tcp.setEncoding('utf8');
       tcp.on('connect', () => { tcpReady = true; flush(); });
-      tcp.on('data', (chunk) => { for (const msg of parser.push(chunk)) ws.send(JSON.stringify(msg)); });
-      tcp.on('error', () => ws.close());
-      tcp.on('close', () => ws.close());
+      tcp.on('data', (chunk) => {
+        let messages;
+        try {
+          messages = parser.push(chunk);
+        } catch {
+          abort(1011, 'bad game server stream');
+          return;
+        }
+        for (const msg of messages) {
+          if (closed) return;
+          // 慢客户端：浏览器迟迟不读、ws 发送缓冲过高时断开，避免服务端推送在内存里无限积压。
+          if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+            abort(1008, 'client too slow');
+            return;
+          }
+          ws.send(JSON.stringify(msg));
+        }
+      });
+      tcp.on('error', () => abort(1011, 'game server error'));
+      tcp.on('close', () => { if (!closed) { closed = true; ws.close(); } });
       // 是否已向 GameServer 发过 source：客户端若故意不发 source，服务端会把它当“未验证连接”
       // 跳过同机校验，因此 join 前必须保证 source 已发（客户端发了就改写它，没发就由插件代发）。
       let sourceSent = false;
-      ws.on('message', (raw) => {
+      ws.on('message', (raw, isBinary) => {
+        if (closed) return;
+        // 协议是文本 JSON 行：二进制帧、超出 GameServer 单行上限的消息直接断开，不进缓冲。
+        if (isBinary) {
+          abort(1003, 'binary frames not supported');
+          return;
+        }
         let payload = String(raw);
+        if (payload.length > MAX_WS_MESSAGE_CHARS) {
+          abort(1009, 'message too big');
+          return;
+        }
+        // 换行会被 GameServer 当作行分隔符，拆成多条消息（可借此绕过下面的 join/source 改写），统一拒绝。
+        if (payload.includes('\n') || payload.includes('\r')) {
+          abort(1008, 'newline in message');
+          return;
+        }
         try {
           const parsed = JSON.parse(payload);
           if (parsed?.type === 'source') {
@@ -379,25 +478,30 @@ export default {
             sourceSent = true;
           } else if (parsed?.type === 'join') {
             if (!sourceSent) {
-              pending.push(JSON.stringify({ type: 'source', ip, machineId: deviceId }));
+              if (!enqueue(JSON.stringify({ type: 'source', ip, machineId: deviceId }))) return;
               sourceSent = true;
             }
             // 自动绑定 polychat 账号：不信任客户端自填名
             payload = JSON.stringify({ type: 'join', name: user.username, version: Number(parsed.version ?? 4) });
           }
-        } catch { /* 非 JSON 原样转发 */ }
-        pending.push(payload);
+        } catch { /* 非 JSON 原样转发（GameServer 会按协议报错） */ }
+        if (!enqueue(payload)) return;
         flush();
       });
-      ws.on('close', () => tcp.destroy());
-      ws.on('error', () => tcp.destroy());
+      ws.on('close', () => { closed = true; tcp.destroy(); });
+      ws.on('error', () => { closed = true; tcp.destroy(); });
     }
 
     // 心跳：WS 心跳 + 空闲房间回收 + 对局结束检测（轮询 GameServer 状态，全玩家掉线也能发现）
     registry.registerHeartbeat(() => {
       for (const [key, room] of rooms) {
         for (const ws of room.wsClients) {
-          if (ws.isAlive === false) { ws.terminate(); room.wsClients.delete(ws); continue; }
+          if (ws.isAlive === false) {
+            ws.terminate();
+            room.wsClients.delete(ws);
+            if (room.wsClients.size === 0 && room.emptySince === null) room.emptySince = Date.now();
+            continue;
+          }
           ws.isAlive = false;
           ws.ping();
         }
@@ -411,9 +515,14 @@ export default {
         } else if (!result && room.gameOverNotified) {
           room.gameOverNotified = false;
         }
+        // 空闲回收：按「房间连续无人在线」的时长计时（emptySince），不看对局开始了多久。
+        // 全员同时掉线时从掉线那一刻起算，至少保留 idleTimeoutMs，GameServer 的 60 秒重连窗口因此始终有效。
         const now = Date.now();
-        if (room.wsClients.size === 0 && now - room.lastActiveAt > cfg.idleTimeoutMs) {
-          void destroyRoom(key, '长时间无人加入');
+        if (room.wsClients.size === 0) {
+          room.emptySince ??= now;
+          if (now - room.emptySince > cfg.idleTimeoutMs) void destroyRoom(key, '长时间无人在线');
+        } else {
+          room.emptySince = null;
         }
       }
     });

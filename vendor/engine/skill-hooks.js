@@ -262,6 +262,21 @@ export function createSkillHooks(ctx) {
         end_phase_start: [],
         // Phase 7：响应前由引擎放好基础来源，钩子可就地 push 额外来源（`payload.responseSources`）。
         provide_response: [],
+        // Phase 11：出牌阶段结束 / 弃牌阶段结束（目前没有内置技能占用，全部留给外部武将包）。
+        play_phase_end: [],
+        discard_phase_end: [],
+        // Phase 11：回复体力 / 判定生效后 / 杀被闪抵消 / 给牌 / 对局开始 / 失去体力
+        // （目前没有内置技能占用，全部留给外部武将包）。
+        heal: [],
+        judgment_resolved: [],
+        slash_dodged: [],
+        card_given: [],
+        game_start: [],
+        hp_lost: [],
+        // Phase 11：拼点结算后（目前没有内置技能占用，全部留给外部武将包，如太史慈酣战）。
+        pindian_resolved: [],
+        // Phase 11：杀追加目标（拦截点；目前没有内置技能占用，全部留给外部武将包，如短兵/寄篱）。
+        slash_additional_targets: [],
     };
     // 外部武将包技能：每个触发点在内置钩子之后追加（仅指本钩子表内的内置钩子）。
     // 注意：Phase 6 拦截点里，`judgment`（drawJudgmentCard）与 `equip_lost`（onLoseEquip）
