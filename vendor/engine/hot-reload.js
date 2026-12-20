@@ -4,9 +4,21 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const engineDir = dirname(fileURLToPath(import.meta.url));
-/** 参与热重载指纹校验的引擎源码文件 */
-const ENGINE_SOURCES = [
+/**
+ * 参与热重载指纹校验的引擎源码文件。
+ * 新增 `src/engine` 模块（尤其从 `game.ts` 拆出的模块）必须加进这张表，
+ * 否则只改那个模块时指纹不变，"reload 到底有没有生效"就无从判断。
+ */
+export const ENGINE_SOURCES = [
     "game.ts",
+    "game-setup.ts",
+    "turn-flow.ts",
+    "card-zones.ts",
+    "card-sources.ts",
+    "response-pipeline.ts",
+    "play-enumerate.ts",
+    "play-execute.ts",
+    "ai-driver.ts",
     "skill-hooks.ts",
     "cards.ts",
     "skills.ts",
@@ -16,6 +28,11 @@ const ENGINE_SOURCES = [
     "types.ts",
     "resolve.ts",
     "ai-heuristics.ts",
+    "general-pack.ts",
+    "skill-module.ts",
+    "skill-registry.ts",
+    "skill-rules.ts",
+    "hot-reload.ts",
 ];
 const hashEngineSources = () => {
     const hash = createHash("sha256");

@@ -62,7 +62,10 @@ export const KINGDOM = {
 };
 /**
  * 技能触发点 / 拦截点（Phase 0 的 4 个基础触发点 + Phase 6 的 7 个拦截点 + Phase 7 的 `provide_response`
- * + Phase 8 的准备/结束阶段触发点 + Phase 9 的 `dying` + Phase 10 的 `card_discarded`，共 16 个）。
+ * + Phase 8 的准备/结束阶段触发点 + Phase 9 的 `dying` + Phase 10 的 `card_discarded`
+ * + Phase 11 的 10 个（`play_phase_end` / `discard_phase_end` / `heal` / `judgment_resolved` /
+ * `slash_dodged` / `slash_additional_targets` / `card_given` / `game_start` / `hp_lost` /
+ * `pindian_resolved`），共 26 个）。
  *
  * 事件类触发点只通知（钩子可改写 payload 里的数值，如 `drawCount`）；
  * 拦截类触发点可改写/否决引擎即将执行的行为（`judgment` / `slash_targeted` / `peach_save` /
@@ -96,6 +99,27 @@ export const SKILL_TRIGGERS = [
     "discard_phase_start",
     "end_phase_start",
     "provide_response",
+    // Phase 11：出牌阶段结束时（出牌阶段真正跑完才发；出牌阶段被跳过时不发）。
+    "play_phase_end",
+    // Phase 11：弃牌阶段结束时（弃牌结算完成后、结束阶段之前；跳过弃牌阶段时也发）。
+    "discard_phase_end",
+    // Phase 11：回复体力时（实际回复量 > 0 才发；`actor` 为回复来源，`target` 为被回复者，`amount` 为实际回复量）。
+    "heal",
+    // Phase 11：判定牌生效后（改判/鬼才之后、内置天妒之前；钩子可从弃牌堆取走判定牌，如戏志才天妒）。
+    "judgment_resolved",
+    // Phase 11：【杀】被【闪】抵消后（闪避最终成立时；贯石斧强制命中、青龙偃月刀追加杀时不发）。
+    "slash_dodged",
+    // Phase 11：【杀】目标已定、结算之前；钩子可往 `targets` 里追加目标（如短兵/寄篱）。
+    "slash_additional_targets",
+    // Phase 11：把牌交给其他角色时（`actor` 为给牌者，`target` 为受牌者，`cards` 为给出的牌）。
+    "card_given",
+    // Phase 11：对局开始时（发完初始手牌、第一回合开始之前；每名玩家各发一次，`actor` 为该玩家）。
+    "game_start",
+    // Phase 11：失去体力时（`actor` 为失去者，`amount` 为失去量；与"受到伤害"不同，如苦肉/绝情）。
+    "hp_lost",
+    // Phase 11：拼点结算后（拼点牌已交给赢家；`actor` 为拼点发起者，`target` 为另一方，
+    // `winner` 为赢家，`initiatorCard`/`targetCard` 为双方亮出的拼点牌，如太史慈酣战）。
+    "pindian_resolved",
 ];
 export var PlayerRole;
 (function (PlayerRole) {

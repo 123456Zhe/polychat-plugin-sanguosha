@@ -1,9 +1,9 @@
 import { CardType } from "./cards.js";
 import { countRemovableSelfCards, hasRemovableCard, isArmorCard, isAttackHorseCard, isDefenseHorseCard, isSlashCard, isWeaponCard, slashKindOf, usableCardCount, } from "./card-utils.js";
 import { resolveGeneralByName } from "./generals.js";
-import { getSkillRules, immunitySourceName, isImmuneTo, sumActivatedRules } from "./skill-rules.js";
+import { getSkillRules, immunitySourceName, isImmuneTo, mergeSlashBonus, slashIgnoresDistance, slashIsUnrespondable, sumActivatedRules } from "./skill-rules.js";
 import { KINGDOM, PlayerRole, SkillName, } from "./types.js";
-export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = "normal", damageCard) {
+export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = "normal", damageCard, skipAdditionalTargets = false) {
     return (async () => {
         const kindName = kind === "fire" ? CardType.FireSlash : kind === "thunder" ? CardType.ThunderSlash : CardType.Slash;
         const logs = [`${attacker.name} 对 ${target.name} 使用${kindName}`];
@@ -25,6 +25,24 @@ export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = 
         if (targeted.canceled) {
             logs.push(`${target.name} 令本次杀无效`);
             return logs;
+        }
+        // Phase 11：追加目标（短兵/寄篱）：钩子往 `additional.targets` 里 push 目标；
+        // 追加目标按独立杀结算（递归调用跳过本触发点，避免重复追加）。
+        // 在藤甲/仁王盾/八卦阵等抵消判定之前结算：它们只保护各自的持有者，
+        // 不影响同一张杀的其他目标。
+        const additional = {
+            source: attacker,
+            target,
+            ...(damageCard ? { card: damageCard } : {}),
+            targets: [],
+        };
+        if (!skipAdditionalTargets) {
+            await ctx.emitSkillTrigger("slash_additional_targets", additional, logs);
+        }
+        const extraTargets = (additional.targets ?? []).filter((item) => item.alive && item.id !== target.id);
+        for (const extra of extraTargets) {
+            logs.push(`${attacker.name} 的杀追加目标 ${extra.name}`);
+            logs.push(...(await resolveSlash(ctx, attacker, extra, fromSerpent, kind, damageCard, true)));
         }
         // 流离：成为杀目标时，可弃1张牌将此杀转移给攻击范围内的其他角色
         if (ctx.hasSkill(target, SkillName.LiuLi)) {
@@ -105,14 +123,24 @@ export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = 
                 logs.push(`${attacker.name} 的雌雄双股剑生效，摸了 ${drawn} 张牌`);
             }
         }
-        if (!ignoreArmor && target.armor === CardType.EightDiagram) {
+        // Phase 11：不可被响应的杀（诈降红色杀等）：跳过八卦阵判定与闪避，直接进入伤害结算。
+        const slashBonus = mergeSlashBonus(ctx.slashBonusThisTurn.get(attacker.id) ?? []);
+        const slashUnrespondable = damageCard ? slashIsUnrespondable(slashBonus, damageCard) : slashBonus.unrespondable === true;
+        if (slashUnrespondable) {
+            logs.push(`本次杀不可被响应，${target.name} 无法打出闪`);
+        }
+        if (!slashUnrespondable && !ignoreArmor && target.armor === CardType.EightDiagram) {
             const judgment = await ctx.drawJudgmentCard(`${target.name} 的八卦阵`, logs, target);
             if (judgment?.color === "red") {
                 logs.push(`${target.name} 的八卦阵判定为红色，视为打出闪`);
+                // Phase 11：八卦阵判定为红视为闪，闪避最终成立，发 `slash_dodged`（via: "bagua"）。
+                await ctx.emitSkillTrigger("slash_dodged", { source: attacker, target, ...(damageCard ? { card: damageCard } : {}), via: "bagua" }, logs);
                 return logs;
             }
         }
-        let requireDodgeCount = getSkillRules(attacker).responseMultiplier;
+        // Phase 11：`slash_targeted` 钩子可改写本次杀需要的闪张数（短兵②）；不填时取攻击方规则倍数。
+        let requireDodgeCount = targeted.requireDodgeCount ?? getSkillRules(attacker).responseMultiplier;
+        const dodgeCountLabel = targeted.requireDodgeCountLabel ?? (targeted.requireDodgeCount === undefined ? SkillName.WuShuang : "技能");
         if (ctx.hasSkill(attacker, SkillName.TieQi) && await ctx.shouldActivateOptionalEffect(attacker, SkillName.TieQi)) {
             const judgment = await ctx.drawJudgmentCard(`${attacker.name} 的${SkillName.TieQi}`, logs, attacker);
             if (judgment?.color === "red") {
@@ -121,10 +149,14 @@ export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = 
             }
         }
         let dodged = true;
-        if (requireDodgeCount > 1) {
+        if (slashUnrespondable) {
+            // 不可被响应：不消耗闪，直接进入伤害结算（`dodged = false` 跳过闪避分支）。
+            dodged = false;
+        }
+        else if (requireDodgeCount > 1) {
             const available = countAvailableDodgeResponses(ctx, target);
             if (available < requireDodgeCount) {
-                logs.push(`${target.name} 面对${SkillName.WuShuang}，需 ${requireDodgeCount} 张闪抵消，仅有 ${available} 张，未能抵消`);
+                logs.push(`${target.name} 面对${dodgeCountLabel}，需 ${requireDodgeCount} 张闪抵消，仅有 ${available} 张，未能抵消`);
                 dodged = false;
             }
             else {
@@ -145,7 +177,7 @@ export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = 
             }
         }
         if (dodged && requireDodgeCount > 0) {
-            const wushuangNote = requireDodgeCount > 1 ? `（${SkillName.WuShuang}消耗 ${requireDodgeCount} 张闪）` : "";
+            const wushuangNote = requireDodgeCount > 1 ? `（${dodgeCountLabel}消耗 ${requireDodgeCount} 张闪）` : "";
             logs.push(`${target.name} 打出闪，抵消了杀${wushuangNote}`);
             if (attacker.weapon === CardType.RockCleavingAxe && await ctx.shouldActivateOptionalEffect(attacker, CardType.RockCleavingAxe) && countRemovableSelfCards(attacker) >= 2) {
                 logs.push(...(await ctx.discardSelfCards(attacker, 2)));
@@ -163,9 +195,13 @@ export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = 
                     }
                 }
                 // 没有额外杀可追加，闪避有效
+                await ctx.emitSkillTrigger("slash_dodged", { source: attacker, target, ...(damageCard ? { card: damageCard } : {}), via: "dodge" }, logs);
                 return logs;
             }
             else {
+                // Phase 11：闪避最终成立，发 `slash_dodged`（via: "dodge"；贯石斧强制命中
+                // 与青龙偃月刀追加杀的分支不走这里，因此不发）。
+                await ctx.emitSkillTrigger("slash_dodged", { source: attacker, target, ...(damageCard ? { card: damageCard } : {}), via: "dodge" }, logs);
                 return logs;
             }
         }
@@ -608,7 +644,7 @@ export function resolveSingleDelayedJudgment(ctx, player, index) {
         return logs;
     })();
 }
-export function resolvePeachGarden(ctx, user) {
+export async function resolvePeachGarden(ctx, user) {
     const logs = [`${user.name} 使用桃园结义`];
     for (const target of ctx.players) {
         if (!target.alive) {
@@ -618,7 +654,7 @@ export function resolvePeachGarden(ctx, user) {
             logs.push(`${target.name} 体力已满`);
             continue;
         }
-        target.hp = Math.min(target.maxHp, target.hp + 1);
+        await ctx.healPlayer(target, 1, user, "桃园结义", logs);
         logs.push(`${target.name} 回复 1 点体力`);
     }
     return logs;
@@ -718,7 +754,7 @@ export function resolveDeaths(ctx) {
                 // 再由其他存活角色按座次顺序逐一救援，每人也可连续使用多张，
                 // 直到体力 > 0 或无人再出桃，未脱离则阵亡。
                 while (player.hp <= 0 && (await ctx.consumePeachResponse(player, player.id, logs))) {
-                    player.hp = Math.min(player.maxHp, player.hp + 1);
+                    await ctx.healPlayer(player, 1, player, "濒死自救", logs);
                     logs.push(`${player.name} 自救，体力恢复到 ${player.hp}`);
                 }
                 if (player.hp <= 0) {
@@ -738,7 +774,7 @@ export function resolveDeaths(ctx) {
                                 recovered += extra;
                                 logs.push(`${player.name} 的救援技能生效，额外回复 ${extra} 点体力`);
                             }
-                            player.hp = Math.min(player.maxHp, player.hp + recovered);
+                            await ctx.healPlayer(player, recovered, rescuer, "濒死救援", logs);
                             logs.push(`${rescuer.name} 对${player.name}使用${CardType.Peach}，其体力恢复到 ${player.hp}`);
                         }
                         if (player.hp > 0) {
@@ -894,7 +930,15 @@ export function resolveWinner(ctx) {
     }
     return ["内奸失败"];
 }
-export function canReachForSlash(ctx, attacker, target) {
+export function canReachForSlash(ctx, attacker, target, card) {
+    // Phase 11：条件型"无距离限制"（天义获胜/枪舞判定小者/诈降红色杀等）只看本次杀牌。
+    const bonus = mergeSlashBonus(ctx.slashBonusThisTurn.get(attacker.id) ?? []);
+    if (card && slashIgnoresDistance(bonus, card)) {
+        return true;
+    }
+    if (bonus.ignoreDistance === true && !card) {
+        return true;
+    }
     const distance = computeDistance(ctx, attacker, target);
     return distance <= getAttackRange(attacker);
 }
@@ -933,6 +977,11 @@ export function getAttackRange(player) {
     return 1;
 }
 export function computeDistance(ctx, attacker, target) {
+    // Phase 11：本回合距离改写（奋迅）优先于一切计算；双向存储，任一方向查到即用。
+    const override = ctx.distanceOverrideThisTurn.get(attacker.id)?.get(target.id);
+    if (typeof override === "number") {
+        return override;
+    }
     return computeDistanceBetween(ctx.players, attacker, target);
 }
 // 纯快照版距离计算：仅依赖 players 数组（座位序）+ 攻防双方字段，供 UI/Go 客户端本地展示复用。
@@ -1090,7 +1139,7 @@ export function onLoseEquip(ctx, player, equip) {
             }
         }
         if (equip === CardType.SilverLion && player.hp < player.maxHp) {
-            player.hp += 1;
+            await ctx.healPlayer(player, 1, player, "白银狮子", logs);
             logs.push(`${player.name} 失去白银狮子，回复 1 点体力`);
         }
         return logs;

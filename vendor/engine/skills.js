@@ -1,7 +1,7 @@
 import { CardType } from "./cards.js";
 import { resolveGeneralByName } from "./generals.js";
 import { getPackSkill } from "./skill-module.js";
-import { getSkillRules } from "./skill-rules.js";
+import { getSkillRules, mergeSlashBonus, slashIsUncounted } from "./skill-rules.js";
 import { KINGDOM, PlayerRole, SkillName, TurnPhase, } from "./types.js";
 export function hasSkill(player, skill) {
     return player.skills.includes(skill);
@@ -10,6 +10,16 @@ export function resetTurnSkillState(ctx, playerId) {
     ctx.skillUsedThisTurn.set(playerId, new Set());
     ctx.skillCountsThisTurn.set(playerId, new Map());
     ctx.skillFlagsThisTurn.set(playerId, new Set());
+    // Phase 11：回合开始时清空该玩家的本回合动态状态（杀加成/杀计数/距离改写/禁指定他人/禁杀）。
+    ctx.slashBonusThisTurn.delete(playerId);
+    ctx.slashUsedCountThisTurn.delete(playerId);
+    ctx.distanceOverrideThisTurn.delete(playerId);
+    // 距离改写双向存储：对方名下那份也要删，否则残留到对方下个回合（issue #17）。
+    for (const inner of ctx.distanceOverrideThisTurn.values()) {
+        inner.delete(playerId);
+    }
+    ctx.cannotTargetOthersThisTurn.delete(playerId);
+    ctx.slashBannedThisTurn.delete(playerId);
 }
 export function markSkillUsed(ctx, playerId, skill) {
     const state = ctx.skillUsedThisTurn.get(playerId) ?? new Set();
@@ -69,14 +79,70 @@ export function shouldActivateOptionalEffect(ctx, player, effect) {
         return result.choice === "effect" ? result.enabled : false;
     })();
 }
-export function canPlaySlashInTurn(ctx, player) {
+export function canPlaySlashInTurn(ctx, player, card) {
+    // Phase 11：本回合被禁杀（天义拼点落败）优先于一切豁免（连弩/不计次数/咆哮）。
+    if (ctx.slashBannedThisTurn.has(player.id)) {
+        return false;
+    }
     if (getSkillRules(player).slashLimitExempt) {
         return true;
     }
     if (player.weapon === CardType.Crossbow) {
         return true;
     }
-    return !ctx.slashUsedThisTurn;
+    // Phase 11：按玩家计数的杀次数（忠勇追杀等"他人回合内用杀"也要单独计数），
+    // 上限 = 1 + 本回合登记的 extraUses；不计入次数的杀（枪舞点数大者）永远可出。
+    const bonus = mergeSlashBonus(ctx.slashBonusThisTurn.get(player.id) ?? []);
+    if (card && slashIsUncounted(bonus, card)) {
+        return true;
+    }
+    const used = ctx.slashUsedCountThisTurn.get(player.id) ?? 0;
+    // 兼容旧测试直接置 slashUsedThisTurn = true 的写法：布尔量只对当前玩家有效。
+    const usedByFlag = ctx.slashUsedThisTurn && player.id === ctx.currentPlayer.id ? 1 : 0;
+    return Math.max(used, usedByFlag) < 1 + (bonus.extraUses ?? 0);
+}
+/**
+ * Phase 11：记一次"本回合使用过【杀】"（按玩家计数；当前玩家用杀时同步置
+ * `slashUsedThisTurn` 布尔量，供克己等"本回合是否用过杀"判定）。
+ * 调用点与原先 `slashUsedThisTurn = true` 的位置一一对应。
+ */
+export function noteSlashUsed(ctx, player, card) {
+    const bonus = mergeSlashBonus(ctx.slashBonusThisTurn.get(player.id) ?? []);
+    if (card && slashIsUncounted(bonus, card)) {
+        return;
+    }
+    ctx.slashUsedCountThisTurn.set(player.id, (ctx.slashUsedCountThisTurn.get(player.id) ?? 0) + 1);
+    if (player.id === ctx.currentPlayer.id) {
+        ctx.slashUsedThisTurn = true;
+    }
+}
+/**
+ * Phase 11：拼点（天义等）。双方各随机亮一张手牌比点数；点数大者赢，
+ * 平局视为发起者没赢（与制霸同口径：守方赢）；赢家获得两张拼点牌。
+ * 任一方无手牌时返回 null（无法拼点）。亮牌走 `removeHandCardAt`，
+ * 因此"失去手牌"钩子与连营正常触发。
+ */
+export async function pindian(ctx, initiator, target, logs) {
+    if (initiator.hand.length === 0 || target.hand.length === 0) {
+        return null;
+    }
+    const initiatorCard = await ctx.removeHandCardAt(initiator, ctx.randomIndex(initiator.hand.length), logs);
+    const targetCard = await ctx.removeHandCardAt(target, ctx.randomIndex(target.hand.length), logs);
+    if (!initiatorCard || !targetCard) {
+        // 边缘：中间钩子清空了某方手牌导致取不到牌——已取出的牌放回原主手牌，不凭空消失（issue #17）。
+        if (initiatorCard) {
+            initiator.hand.push(initiatorCard);
+        }
+        if (targetCard) {
+            target.hand.push(targetCard);
+        }
+        return null;
+    }
+    logs.push(`${initiator.name} 与 ${target.name} 拼点：${initiatorCard.type}（点数 ${initiatorCard.rank}）对 ${targetCard.type}（点数 ${targetCard.rank}）`);
+    const winner = initiatorCard.rank > targetCard.rank ? initiator : target;
+    winner.hand.push(initiatorCard, targetCard);
+    logs.push(`${winner.name} 拼点获胜，获得两张拼点牌`);
+    return { winner, initiatorCard, targetCard };
 }
 export function canUseAssault(ctx, player) {
     if (!hasSkill(player, SkillName.Assault)) {
@@ -234,7 +300,7 @@ export async function useSkillAction(ctx, playerId, action, targetId) {
         }
         const logs = [`${player.name} 发动${SkillName.QingNang}，弃置 ${discarded.type}，令${target.name}回复 1 点体力`];
         await ctx.discardCards([discarded], player, "弃置", logs);
-        target.hp = Math.min(target.maxHp, target.hp + 1);
+        await ctx.healPlayer(target, 1, player, SkillName.QingNang, logs);
         markSkillUsed(ctx, player.id, SkillName.QingNang);
         return logs;
     }
@@ -242,9 +308,10 @@ export async function useSkillAction(ctx, playerId, action, targetId) {
         if (!canUseKuRou(ctx, player)) {
             return [`${player.name} 当前无法发动${SkillName.KuRou}`];
         }
-        player.hp -= 1;
+        const logs = [];
+        await ctx.loseHp(player, 1, SkillName.KuRou, logs);
         const drawn = ctx.drawCards(player.id, 2);
-        const logs = [`${player.name} 发动${SkillName.KuRou}，失去 1 点体力并摸了 ${drawn} 张牌`];
+        logs.push(`${player.name} 发动${SkillName.KuRou}，失去 1 点体力并摸了 ${drawn} 张牌`);
         logs.push(...(await ctx.resolveDeaths()));
         logs.push(...ctx.resolveWinner());
         await ctx.advanceIfCurrentPlayerDead(logs);
@@ -281,12 +348,14 @@ export async function useSkillAction(ctx, playerId, action, targetId) {
             if (decision.choice !== "card") {
                 break;
             }
-            const card = (await ctx.removeUsableCardBySourceId(player, decision.sourceId)) ??
-                (await ctx.removeHandCardAt(player, ctx.randomIndex(player.hand.length)));
+            // Phase 11：仁德改为"先看牌再给牌"，给牌走 `giveCards` 中央入口（发 `card_given`，
+            // 急援等"交给其他角色牌时"技能靠它触发）；给出的牌不再用 `removeUsableCardBySourceId`
+            // 直接取走，改为由 `giveCards` 从手牌移出。
+            const card = ctx.peekUsableCard(player, decision.sourceId)?.card ?? player.hand[ctx.randomIndex(player.hand.length)];
             if (!card) {
                 break;
             }
-            target.hand.push(card);
+            await ctx.giveCards(player, target, [card], SkillName.RenDe, logs);
             given += 1;
             logs.push(`${player.name} 发动${SkillName.RenDe}，将 ${card.type} 交给 ${target.name}`);
         }
@@ -299,7 +368,7 @@ export async function useSkillAction(ctx, playerId, action, targetId) {
         }
         if (total >= 2 && !hasTurnSkillFlag(ctx, player.id, SkillName.RenDe)) {
             setTurnSkillFlag(ctx, player.id, SkillName.RenDe);
-            player.hp = Math.min(player.maxHp, player.hp + 1);
+            await ctx.healPlayer(player, 1, player, SkillName.RenDe, logs);
             logs.push(`${player.name} 发动${SkillName.RenDe}累计给出 ${total} 张，回复 1 点体力`);
         }
         return logs;
@@ -447,8 +516,8 @@ export async function useSkillAction(ctx, playerId, action, targetId) {
         }
         const logs = [`${player.name} 发动${SkillName.JieYin}，弃置 2 张手牌，${player.name}与${target.name}各回复 1 点体力`];
         await ctx.discardCards(discarded, player, "弃置", logs);
-        target.hp = Math.min(target.maxHp, target.hp + 1);
-        player.hp = Math.min(player.maxHp, player.hp + 1);
+        await ctx.healPlayer(target, 1, player, SkillName.JieYin, logs);
+        await ctx.healPlayer(player, 1, player, SkillName.JieYin, logs);
         markSkillUsed(ctx, player.id, SkillName.JieYin);
         return logs;
     }
