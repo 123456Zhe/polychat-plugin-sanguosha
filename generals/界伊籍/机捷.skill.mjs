@@ -13,16 +13,22 @@ var skill_default = {
   },
   play: async (ctx, player) => {
     const logs = [];
+    if ((ctx.skillCountsThisTurn.get(player.id)?.get(SKILL_ID) ?? 0) >= 1) {
+      return [`${player.name} 发动【机捷】失败：本回合已发动过`];
+    }
     const bottom = ctx.peekBottomCards(1);
     if (bottom.length === 0) {
       return [`${player.name} 发动【机捷】失败：牌堆底没有牌`];
     }
     const drawn = ctx.drawBottomCards(1);
-    if (drawn.length === 0) {
+    const card = drawn[0];
+    if (!card) {
       return [`${player.name} 发动【机捷】失败：牌堆底没有牌`];
     }
-    const card = drawn[0];
-    player.hand.push(card);
+    const counts = ctx.skillCountsThisTurn.get(player.id) ?? /* @__PURE__ */ new Map();
+    counts.set(SKILL_ID, (counts.get(SKILL_ID) ?? 0) + 1);
+    ctx.skillCountsThisTurn.set(player.id, counts);
+    ctx.markSkillUsed(player.id, SKILL_ID);
     logs.push(`${player.name} 发动【机捷】，观看牌堆底的一张牌：${card.type}`);
     const recipients = [
       ...ctx.players.filter((candidate) => candidate.alive && candidate.id !== player.id),
@@ -33,27 +39,25 @@ var skill_default = {
       requestId: ctx.nextInteractionId(),
       playerId: player.id,
       reason: "【机捷】：选择一名角色，将牌堆底的这张牌交给其",
+      // 匿名来源（无 card）：origin 仅为满足 CardSource 类型，选人请求不读它（先辅同款）。
       sources: recipients.map((candidate) => ({
         sourceId: candidate.id,
+        origin: "hand",
         label: candidate.name
       })),
       count: 1,
       allowPass: false
     });
-    if (pick.choice !== "card") {
-      return [`${player.name} 发动【机捷】失败：未选择接收者`];
-    }
-    const target = ctx.players.find(
-      (candidate) => candidate.id === pick.sourceId && candidate.alive
-    );
+    const target = pick.choice === "card" && player.alive ? ctx.players.find((candidate) => candidate.id === pick.sourceId && candidate.alive) : void 0;
     if (!target) {
-      return [`${player.name} 发动【机捷】失败：接收者不合法`];
+      ctx.placeCardsOnBottom([card]);
+      logs.push(
+        pick.choice === "card" ? `${player.name} 的【机捷】：接收者不合法，牌放回牌堆底` : `${player.name} 的【机捷】：未选择接收者，牌放回牌堆底`
+      );
+      return logs;
     }
+    player.hand.push(card);
     await ctx.giveCards(player, target, [card], "机捷", logs);
-    const counts = ctx.skillCountsThisTurn.get(player.id) ?? /* @__PURE__ */ new Map();
-    counts.set(SKILL_ID, (counts.get(SKILL_ID) ?? 0) + 1);
-    ctx.skillCountsThisTurn.set(player.id, counts);
-    ctx.markSkillUsed(player.id, SKILL_ID);
     logs.push(`${player.name} 的【机捷】将牌堆底的一张牌交给了 ${target.name}`);
     return logs;
   }

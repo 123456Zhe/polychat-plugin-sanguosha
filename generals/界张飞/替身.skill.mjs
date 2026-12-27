@@ -24,6 +24,7 @@ var skill_default = {
       if (usedThisGame.has(actor)) return;
       const recorded = lastEndHp.get(actor);
       if (recorded === void 0) return;
+      if (actor.hp >= recorded) return;
       const choice = await ctx.decide({
         kind: "optional-effect",
         requestId: ctx.nextInteractionId(),
@@ -34,14 +35,9 @@ var skill_default = {
       if (choice.choice !== "effect" || !choice.enabled) return;
       usedThisGame.add(actor);
       ctx.setPublicStatus(actor, SKILL_ID, "替身·已用（限定技）");
-      let healed = 0;
-      if (actor.hp < recorded) {
-        healed = await ctx.healPlayer(actor, recorded - actor.hp, null, "替身", logs);
-      }
-      if (healed > 0) {
-        ctx.drawCards(actor.id, healed);
-      }
-      logs.push(`${actor.name} 发动【替身】：体力回复至 ${recorded} 点（回复了 ${healed} 点），摸 ${healed} 张牌`);
+      const healed = await ctx.healPlayer(actor, recorded - actor.hp, null, "替身", logs);
+      const drawn = healed > 0 ? ctx.drawCards(actor.id, healed) : 0;
+      logs.push(`${actor.name} 发动【替身】：体力回复至 ${actor.hp} 点（回复了 ${healed} 点），摸 ${drawn} 张牌`);
     }
   }
 };

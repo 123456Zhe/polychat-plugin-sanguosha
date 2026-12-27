@@ -1,7 +1,7 @@
 // 由 scripts/build-generals.mjs 从上游 generals/张星彩/甚贤.skill.ts 转译生成，勿手改。
 const SKILL_ID = "张星彩/甚贤";
 const BASIC_TYPES = /* @__PURE__ */ new Set(["杀", "火杀", "雷杀", "闪", "桃", "酒"]);
-const triggeredThisTurn = /* @__PURE__ */ new WeakMap();
+const triggeredThisTurn = /* @__PURE__ */ new WeakSet();
 var skill_default = {
   id: "甚贤",
   displayName: "甚贤",
@@ -27,12 +27,13 @@ var skill_default = {
       if (!actor || !card) return;
       if (payload.reason !== "弃置") return;
       if (!BASIC_TYPES.has(card.type)) return;
+      const turnOwner = ctx.currentPlayer;
       for (const holder of ctx.players.filter(
         (candidate) => candidate.alive && ctx.hasSkill(candidate, SKILL_ID)
       )) {
         if (actor.id === holder.id) continue;
-        const triggered = triggeredThisTurn.get(holder);
-        if (triggered?.has(actor.id)) continue;
+        if (turnOwner.id === holder.id) continue;
+        if (triggeredThisTurn.has(holder)) continue;
         const choice = await ctx.decide({
           kind: "optional-effect",
           requestId: ctx.nextInteractionId(),
@@ -41,13 +42,8 @@ var skill_default = {
           reason: `【甚贤】：${actor.name} 因弃置失去了一张基本牌（${card.type}），是否摸一张牌？`
         });
         if (choice.choice !== "effect" || !choice.enabled) continue;
-        const set = triggeredThisTurn.get(holder) ?? /* @__PURE__ */ new Set();
-        set.add(actor.id);
-        triggeredThisTurn.set(holder, set);
-        const names = [...set].map(
-          (id) => ctx.players.find((candidate) => candidate.id === id)?.name ?? id
-        );
-        ctx.setPublicStatus(holder, SKILL_ID, `甚贤·本回合已触发：${names.join("、")}`);
+        triggeredThisTurn.add(holder);
+        ctx.setPublicStatus(holder, SKILL_ID, `甚贤·${turnOwner.name}的回合已发动`);
         ctx.drawCards(holder.id, 1);
         logs.push(`${holder.name} 发动【甚贤】：${actor.name} 因弃置失去基本牌，${holder.name} 摸一张牌`);
       }

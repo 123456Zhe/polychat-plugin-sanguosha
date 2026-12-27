@@ -10,24 +10,26 @@ var skill_default = {
   canUse: (ctx, player) => {
     if (!player.alive || ctx.phase !== "出牌阶段") return false;
     if ((ctx.skillCountsThisTurn.get(player.id)?.get(SKILL_ID) ?? 0) >= 1) return false;
-    return ctx.buildUsableSources(player).length > 0;
+    return ctx.buildAnyDiscardSources(player).length > 0;
   },
   play: async (ctx, player) => {
     const logs = [];
-    const picked = await ctx.requestDiscardSelection(
+    const discardLogs = [];
+    const discarded = await ctx.requestDiscardAnyCard(
       player,
-      1,
-      "【苦肉】：弃置一张牌，然后失去 1 点体力（放弃则不发动）"
+      "【苦肉】：弃置一张牌（含装备区），然后失去 1 点体力（放弃则不发动）",
+      discardLogs,
+      true
     );
-    if (picked.length < 1) {
+    if (!discarded) {
       return [`${player.name} 放弃发动【苦肉】`];
     }
-    await ctx.discardCards(picked, player, "弃置", logs);
     const counts = ctx.skillCountsThisTurn.get(player.id) ?? /* @__PURE__ */ new Map();
     counts.set(SKILL_ID, (counts.get(SKILL_ID) ?? 0) + 1);
     ctx.skillCountsThisTurn.set(player.id, counts);
     ctx.markSkillUsed(player.id, SKILL_ID);
-    logs.push(`${player.name} 发动【苦肉】：弃置一张牌，失去 1 点体力`);
+    logs.push(`${player.name} 发动【苦肉】：弃置 ${discarded.type}，失去 1 点体力`);
+    logs.push(...discardLogs);
     await ctx.loseHp(player, 1, "苦肉", logs);
     logs.push(...await ctx.resolveDeaths());
     logs.push(...ctx.resolveWinner());

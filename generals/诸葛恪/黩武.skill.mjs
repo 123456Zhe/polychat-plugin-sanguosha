@@ -1,6 +1,15 @@
 // 由 scripts/build-generals.mjs 从上游 generals/诸葛恪/黩武.skill.ts 转译生成，勿手改。
 const SKILL_ID = "诸葛恪/黩武";
 const disabledThisTurn = /* @__PURE__ */ new WeakSet();
+const pendingRescue = /* @__PURE__ */ new WeakMap();
+const backlash = async (ctx, holder, target, logs) => {
+  pendingRescue.delete(target);
+  if (!holder.alive) return;
+  await ctx.loseHp(holder, 1, "黩武", logs);
+  logs.push(`${holder.name} 的【黩武】：${target.name} 进入濒死后被救回，${holder.name} 失去 1 点体力，本回合【黩武】失效`);
+  disabledThisTurn.add(holder);
+  ctx.setPublicStatus(holder, SKILL_ID, "黩武·本回合失效");
+};
 var skill_default = {
   id: "黩武",
   displayName: "黩武",
@@ -36,30 +45,43 @@ var skill_default = {
       return [`${player.name} 发动【黩武】失败：弃置的牌不足 ${count} 张`];
     }
     await ctx.discardCards(picked, player, "弃置", logs);
-    const wasDying = target.hp <= 1;
     logs.push(`${player.name} 发动【黩武】：弃置 ${count} 张牌，对 ${target.name} 造成 1 点伤害`);
     await ctx.applyDamage(player, target, 1, "黩武", logs);
+    if (target.alive && target.hp <= 0) {
+      pendingRescue.set(target, player);
+    }
     logs.push(...await ctx.resolveDeaths());
+    if (pendingRescue.get(target) === player && target.alive && target.hp > 0) {
+      await backlash(ctx, player, target, logs);
+      logs.push(...await ctx.resolveDeaths());
+    }
+    if (!target.alive) pendingRescue.delete(target);
     logs.push(...ctx.resolveWinner());
     await ctx.advanceIfCurrentPlayerDead(logs);
-    if (wasDying && target.alive && target.hp > 0) {
-      await ctx.loseHp(player, 1, "黩武", logs);
-      logs.push(`${player.name} 的【黩武】：${target.name} 进入濒死后被救回，${player.name} 失去 1 点体力，本回合【黩武】失效`);
-      disabledThisTurn.add(player);
-      ctx.setPublicStatus(player, SKILL_ID, "黩武·本回合失效");
-      logs.push(...await ctx.resolveDeaths());
-      logs.push(...ctx.resolveWinner());
-      await ctx.advanceIfCurrentPlayerDead(logs);
-    }
     return logs;
   },
-  triggers: ["turn_start"],
+  // heal 的受回复者是目标（不是持有者），需全局监听；各钩子内自行判持有者。
+  globalHook: true,
+  triggers: ["turn_start", "heal"],
   onTrigger: {
     turn_start: (ctx, payload) => {
+      for (const candidate of ctx.players) pendingRescue.delete(candidate);
       const actor = payload.actor;
-      if (!actor) return;
+      if (!actor || !ctx.hasSkill(actor, SKILL_ID)) return;
       disabledThisTurn.delete(actor);
       ctx.setPublicStatus(actor, SKILL_ID, null);
+    },
+    heal: async (ctx, payload, logs) => {
+      const target = payload.target;
+      if (!target) return;
+      const holder = pendingRescue.get(target);
+      if (!holder) return;
+      if (!target.alive || target.hp <= 0) return;
+      if (target.hp - (payload.amount ?? 0) > 0) {
+        pendingRescue.delete(target);
+        return;
+      }
+      await backlash(ctx, holder, target, logs);
     }
   }
 };

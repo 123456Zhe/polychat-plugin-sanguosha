@@ -2,11 +2,11 @@
 const SKILL_ID = "戏志才/先辅";
 const chosenTarget = /* @__PURE__ */ new WeakMap();
 const pendingTransfer = /* @__PURE__ */ new WeakMap();
-let transferring = false;
+const transferringHolders = /* @__PURE__ */ new WeakSet();
 const holdersWithSkill = (ctx) => ctx.players.filter((candidate) => candidate.alive && ctx.hasSkill(candidate, SKILL_ID));
 const transferDamage = async (ctx, holder, target, damage, logs) => {
-  if (transferring || !holder.alive || damage <= 0) return;
-  transferring = true;
+  if (transferringHolders.has(holder) || !holder.alive || damage <= 0) return;
+  transferringHolders.add(holder);
   try {
     await ctx.applyDamage(null, holder, damage, "先辅", logs);
     logs.push(`${holder.name} 的【先辅】：${target.name} 受到 ${damage} 点伤害，${holder.name} 受到等量的无来源伤害`);
@@ -14,17 +14,17 @@ const transferDamage = async (ctx, holder, target, damage, logs) => {
     logs.push(...ctx.resolveWinner());
     await ctx.advanceIfCurrentPlayerDead(logs);
   } finally {
-    transferring = false;
+    transferringHolders.delete(holder);
   }
 };
 const transferHeal = async (ctx, holder, target, amount, logs) => {
-  if (transferring || !holder.alive || amount <= 0) return;
-  transferring = true;
+  if (transferringHolders.has(holder) || !holder.alive || amount <= 0) return;
+  transferringHolders.add(holder);
   try {
     await ctx.healPlayer(holder, amount, null, "先辅", logs);
     logs.push(`${holder.name} 的【先辅】：${target.name} 回复了 ${amount} 点体力，${holder.name} 回复等量的体力`);
   } finally {
-    transferring = false;
+    transferringHolders.delete(holder);
   }
 };
 var skill_default = {
@@ -49,8 +49,10 @@ var skill_default = {
         requestId: ctx.nextInteractionId(),
         playerId: actor.id,
         reason: "【先辅】：游戏开始时选择一名其他角色作为辅佐对象",
+        // 匿名来源（无 card）：origin 仅为满足 CardSource 类型，选人请求不读它。
         sources: others.map((candidate) => ({
           sourceId: candidate.id,
+          origin: "hand",
           label: candidate.name
         })),
         count: 1,
@@ -64,26 +66,28 @@ var skill_default = {
       logs.push(`${actor.name} 的【先辅】：选择 ${chosen.name} 作为辅佐对象`);
     },
     after_damage: async (ctx, payload, logs) => {
-      if (transferring) return;
       const target = payload.target;
       const damage = payload.damage;
       if (!target || damage === void 0 || damage <= 0) return;
       for (const holder of holdersWithSkill(ctx)) {
         if (chosenTarget.get(holder) !== target.id) continue;
+        if (transferringHolders.has(holder)) continue;
         if (target.hp > 0) {
           await transferDamage(ctx, holder, target, damage, logs);
         } else {
-          pendingTransfer.set(holder, { targetId: target.id, damage });
-          ctx.setPublicStatus(holder, `${SKILL_ID}:pending`, `先辅·待转移${damage}点伤害`);
+          const previous = pendingTransfer.get(holder);
+          const total = (previous && previous.targetId === target.id ? previous.damage : 0) + damage;
+          pendingTransfer.set(holder, { targetId: target.id, damage: total });
+          ctx.setPublicStatus(holder, `${SKILL_ID}:pending`, `先辅·待转移${total}点伤害`);
         }
       }
     },
     heal: async (ctx, payload, logs) => {
-      if (transferring) return;
       const actor = payload.actor;
       const amount = payload.amount;
       if (!actor) return;
       for (const holder of holdersWithSkill(ctx)) {
+        if (transferringHolders.has(holder)) continue;
         const pending = pendingTransfer.get(holder);
         if (pending && pending.targetId === actor.id && actor.hp > 0) {
           pendingTransfer.delete(holder);

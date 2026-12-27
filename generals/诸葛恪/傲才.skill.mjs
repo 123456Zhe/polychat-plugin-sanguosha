@@ -5,21 +5,23 @@ const NEED_TYPES = {
   slash: /* @__PURE__ */ new Set(["杀", "火杀", "雷杀"]),
   peach: /* @__PURE__ */ new Set(["桃"])
 };
+const offered = /* @__PURE__ */ new WeakMap();
 var skill_default = {
   id: "傲才",
   displayName: "傲才",
   kind: "triggered",
   label: "傲才（回合外需要使用或打出基本牌时，可用牌堆顶的基本牌响应）",
   description: "当你于回合外需要使用或打出基本牌时，你可以观看牌堆顶的两张牌（若你没有手牌，则改为四张牌），并可以使用或打出其中的基本牌。",
-  triggers: ["provide_response"],
+  triggers: ["provide_response", "card_used", "turn_start"],
   onTrigger: {
-    provide_response: (ctx, payload, logs) => {
+    provide_response: (ctx, payload) => {
+      const actor = payload.actor;
+      if (!actor || !ctx.hasSkill(actor, SKILL_ID)) return;
+      offered.delete(actor);
       const need = payload.need;
       if (!need) return;
       const wanted = NEED_TYPES[need];
       if (!wanted) return;
-      const actor = payload.actor;
-      if (!actor || !ctx.hasSkill(actor, SKILL_ID)) return;
       if (ctx.currentPlayer.id === actor.id) return;
       const count = actor.hand.length === 0 ? 4 : 2;
       const top = ctx.peekTopCards(count);
@@ -36,9 +38,21 @@ var skill_default = {
           viaSkill: SKILL_ID
         });
       }
-      logs.push(
-        `${actor.name} 发动【傲才】：观看牌堆顶的 ${count} 张牌，其中可用作${need === "dodge" ? "闪" : need === "slash" ? "杀" : "桃"}的有 ${usable.map((card) => card.type).join("、")}`
-      );
+      offered.set(actor, new Set(usable.map((card) => card.id)));
+    },
+    card_used: (ctx, payload, logs) => {
+      const actor = payload.actor;
+      const card = payload.card;
+      if (!actor || !card) return;
+      const ids = offered.get(actor);
+      if (!ids) return;
+      offered.delete(actor);
+      if (!ids.has(card.id) || !ctx.hasSkill(actor, SKILL_ID)) return;
+      const verb = payload.reason === "打出" ? "打出" : "使用";
+      logs.push(`${actor.name} 发动【傲才】，${verb}了牌堆顶的【${card.type}】`);
+    },
+    turn_start: (_ctx, payload) => {
+      if (payload.actor) offered.delete(payload.actor);
     }
   }
 };

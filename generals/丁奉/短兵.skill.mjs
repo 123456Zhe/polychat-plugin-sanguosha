@@ -11,8 +11,10 @@ var skill_default = {
       const source = payload.source;
       if (!source || !ctx.hasSkill(source, SKILL_ID)) return;
       if (!payload.targets) return;
+      const existing = new Set(payload.targets.map((player) => player.id));
+      if (payload.target) existing.add(payload.target.id);
       const candidates = ctx.players.filter(
-        (player) => player.alive && player.id !== source.id && player.id !== payload.target?.id && ctx.getDistance(source, player) === 1
+        (player) => player.alive && player.id !== source.id && !existing.has(player.id) && ctx.getDistance(source, player) === 1
       );
       if (candidates.length === 0) return;
       const sources = candidates.map((player) => ({

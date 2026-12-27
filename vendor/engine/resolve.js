@@ -3,7 +3,7 @@ import { countRemovableSelfCards, hasRemovableCard, isArmorCard, isAttackHorseCa
 import { resolveGeneralByName } from "./generals.js";
 import { getSkillRules, immunitySourceName, isImmuneTo, mergeSlashBonus, slashIgnoresDistance, slashIsUnrespondable, sumActivatedRules } from "./skill-rules.js";
 import { KINGDOM, PlayerRole, SkillName, } from "./types.js";
-export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = "normal", damageCard, skipAdditionalTargets = false) {
+export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = "normal", damageCard, skipAdditionalTargets = false, siblingTargetIds = []) {
     return (async () => {
         const kindName = kind === "fire" ? CardType.FireSlash : kind === "thunder" ? CardType.ThunderSlash : CardType.Slash;
         const logs = [`${attacker.name} 对 ${target.name} 使用${kindName}`];
@@ -39,7 +39,16 @@ export function resolveSlash(ctx, attacker, target, fromSerpent = false, kind = 
         if (!skipAdditionalTargets) {
             await ctx.emitSkillTrigger("slash_additional_targets", additional, logs);
         }
-        const extraTargets = (additional.targets ?? []).filter((item) => item.alive && item.id !== target.id);
+        // 去重：追加目标不能是本次目标本身、同一张杀的其他主目标（方天画戟多目标时各主目标
+        // 逐个结算，`siblingTargetIds` 为全部主目标），也不能在列表里重复出现——否则同一角色会被
+        // 重复结算（#25 短兵）。
+        const seenExtraIds = new Set([target.id, ...siblingTargetIds]);
+        const extraTargets = (additional.targets ?? []).filter((item) => {
+            if (!item.alive || seenExtraIds.has(item.id))
+                return false;
+            seenExtraIds.add(item.id);
+            return true;
+        });
         for (const extra of extraTargets) {
             logs.push(`${attacker.name} 的杀追加目标 ${extra.name}`);
             logs.push(...(await resolveSlash(ctx, attacker, extra, fromSerpent, kind, damageCard, true)));

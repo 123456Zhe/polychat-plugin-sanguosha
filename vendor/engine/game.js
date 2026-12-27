@@ -9,7 +9,7 @@ import { SkillName, TurnPhase, } from "./types.js";
 import { initDefaultGame as initDefaultGameImpl, initNetworkGame as initNetworkGameImpl, normalizeInitOptions as normalizeInitOptionsImpl, createPlayer as createPlayerImpl, applyLordBonus as applyLordBonusImpl, } from "./game-setup.js";
 import { startTurn as startTurnImpl, endPlayPhase as endPlayPhaseImpl, shouldSkipDiscardPhase as shouldSkipDiscardPhaseImpl, finishTurn as finishTurnImpl, moveToNextPlayer as moveToNextPlayerImpl, advanceIfCurrentPlayerDead as advanceIfCurrentPlayerDeadImpl, } from "./turn-flow.js";
 import { drawCards as drawCardsImpl, discardCards as discardCardsImpl, drawCard as drawCardImpl, drawJudgmentCard as drawJudgmentCardImpl, discardFromPlayerHand as discardFromPlayerHandImpl, removeHandCardAt as removeHandCardAtImpl, checkLianYing as checkLianYingImpl, takeRandomHandCard as takeRandomHandCardImpl, drawTopCards as drawTopCardsImpl, peekTopCards as peekTopCardsImpl, peekBottomCards as peekBottomCardsImpl, drawBottomCards as drawBottomCardsImpl, placeCardsOnTop as placeCardsOnTopImpl, placeCardsOnBottom as placeCardsOnBottomImpl, giveCards as giveCardsImpl, healPlayer as healPlayerImpl, loseHp as loseHpImpl, emitSkillTrigger as emitSkillTriggerImpl, applyDamage as applyDamageImpl, isKongChengProtected as isKongChengProtectedImpl, damageCreditMap as damageCreditMapImpl, removeCardFromAllZones as removeCardFromAllZonesImpl, oxStoredTurnMap as oxStoredTurnMapImpl, canTakeStoredCard as canTakeStoredCardImpl, noteDamageSource as noteDamageSourceImpl, takeDamageSource as takeDamageSourceImpl, } from "./card-zones.js";
-import { buildAnyDiscardSources as buildAnyDiscardSourcesImpl, takeEquipSlot as takeEquipSlotImpl, requestFlexibleDiscard as requestFlexibleDiscardImpl, buildUsableSources as buildUsableSourcesImpl, peekUsableCard as peekUsableCardImpl, removeUsableCardBySourceId as removeUsableCardBySourceIdImpl, buildDodgeSources as buildDodgeSourcesImpl, buildSlashSources as buildSlashSourcesImpl, appendConversionSources as appendConversionSourcesImpl, buildNegateSources as buildNegateSourcesImpl, buildPeachSources as buildPeachSourcesImpl, buildResponseSources as buildResponseSourcesImpl, requestDiscardSelection as requestDiscardSelectionImpl, } from "./card-sources.js";
+import { buildAnyDiscardSources as buildAnyDiscardSourcesImpl, takeEquipSlot as takeEquipSlotImpl, requestFlexibleDiscard as requestFlexibleDiscardImpl, requestDiscardAnyCard as requestDiscardAnyCardImpl, buildUsableSources as buildUsableSourcesImpl, peekUsableCard as peekUsableCardImpl, removeUsableCardBySourceId as removeUsableCardBySourceIdImpl, buildDodgeSources as buildDodgeSourcesImpl, buildSlashSources as buildSlashSourcesImpl, appendConversionSources as appendConversionSourcesImpl, buildNegateSources as buildNegateSourcesImpl, buildPeachSources as buildPeachSourcesImpl, buildResponseSources as buildResponseSourcesImpl, requestDiscardSelection as requestDiscardSelectionImpl, } from "./card-sources.js";
 import { decide as decideImpl, autoDecisionForDeadPlayer as autoDecisionForDeadPlayerImpl, autoDecision as autoDecisionImpl, consumeResponseCard as consumeResponseCardImpl, requestCardResponse as requestCardResponseImpl, canPlayerRespond as canPlayerRespondImpl, consumeSelectedResponse as consumeSelectedResponseImpl, consumePeachResponse as consumePeachResponseImpl, takePlayerResponseSelection as takePlayerResponseSelectionImpl, getPlayerResponseOptions as getPlayerResponseOptionsImpl, setPlayerResponseSelection as setPlayerResponseSelectionImpl, setPeachDecision as setPeachDecisionImpl, clearPeachDecisions as clearPeachDecisionsImpl, } from "./response-pipeline.js";
 import { getPlayableActions as getPlayableActionsImpl, canUseConversionNow as canUseConversionNowImpl, notifyConversionUsed as notifyConversionUsedImpl, appendConversionActions as appendConversionActionsImpl, playerConversions as playerConversionsImpl, responseConversions as responseConversionsImpl, validateConversionTarget as validateConversionTargetImpl, resolveConversionUse as resolveConversionUseImpl, findTargetsByCard as findTargetsByCardImpl, } from "./play-enumerate.js";
 import { playAction as playActionImpl, resolveUsedCard as resolveUsedCardImpl } from "./play-execute.js";
@@ -419,6 +419,9 @@ export class SanGuoGame {
     }
     async requestFlexibleDiscard(player, reason, logs) {
         return requestFlexibleDiscardImpl(this, player, reason, logs);
+    }
+    async requestDiscardAnyCard(player, reason, logs, allowPass) {
+        return requestDiscardAnyCardImpl(this, player, reason, logs, allowPass);
     }
     buildUsableSources(player) {
         return buildUsableSourcesImpl(this, player);
@@ -862,8 +865,8 @@ export class SanGuoGame {
         await this.advanceIfCurrentPlayerDead(logs);
         return logs;
     }
-    resolveSlash(attacker, target, fromSerpent = false, kind = "normal", damageCard) {
-        return resolveSlashImpl(this, attacker, target, fromSerpent, kind, damageCard);
+    resolveSlash(attacker, target, fromSerpent = false, kind = "normal", damageCard, siblingTargetIds = []) {
+        return resolveSlashImpl(this, attacker, target, fromSerpent, kind, damageCard, false, siblingTargetIds);
     }
     resolveDismantle(user, target, selectedCardId) {
         return resolveDismantleImpl(this, user, target, selectedCardId);

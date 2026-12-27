@@ -312,8 +312,9 @@ export async function resolveUsedCard(ctx, player, usedCard, targetId, fromTreas
             ctx.noteSlashUsed(player, usedCard);
         }
         const slashTargets = await ctx.expandSlashTargets(player, ctx.mustGetPlayer(targetId), player.hand.length === 0);
+        const slashTargetIds = slashTargets.map((item) => item.id);
         for (const slashTarget of slashTargets) {
-            logs.push(...(await ctx.resolveSlash(player, slashTarget, false, slashKindOf(player, usedCard.type), usedCard)));
+            logs.push(...(await ctx.resolveSlash(player, slashTarget, false, slashKindOf(player, usedCard.type), usedCard, slashTargetIds)));
         }
     }
     else if (usedCard.type === CardType.Peach) {

@@ -31,7 +31,7 @@ var skill_default = {
       return [`${player.name} 发动【奋迅】失败：目标不合法或本回合已发动过`];
     }
     ctx.setDistanceForTurn(player, target, 1);
-    fenxunTarget.set(player, target.id);
+    fenxunTarget.set(player, { id: target.id, name: target.name });
     ctx.setPublicStatus(player, SKILL_ID, `奋迅·未伤${target.name}则回合结束弃牌`);
     markUsed(ctx, player.id);
     return [
@@ -51,36 +51,32 @@ var skill_default = {
       const target = payload.target;
       if (!source || !target) return;
       const marked = fenxunTarget.get(source);
-      if (marked === void 0 || marked !== target.id) return;
+      if (marked === void 0 || marked.id !== target.id) return;
       fenxunDamaged.add(source);
       ctx.setPublicStatus(source, SKILL_ID, null);
     },
     end_phase_start: async (ctx, payload, logs) => {
       const actor = payload.actor;
       if (!actor || !ctx.hasSkill(actor, SKILL_ID)) return;
-      const targetId = fenxunTarget.get(actor);
-      ctx.setPublicStatus(actor, SKILL_ID, null);
-      if (targetId === void 0) return;
+      const marked = fenxunTarget.get(actor);
+      const damaged = fenxunDamaged.has(actor);
       fenxunTarget.delete(actor);
-      const target = ctx.players.find((player) => player.id === targetId);
-      if (!target || !target.alive) return;
-      if (fenxunDamaged.has(actor)) {
-        fenxunDamaged.delete(actor);
-        return;
-      }
       fenxunDamaged.delete(actor);
-      if (actor.hand.length === 0) {
-        logs.push(`${actor.name} 的【奋迅】：回合结束时未对 ${target.name} 造成过伤害，但没有手牌可弃`);
+      ctx.setPublicStatus(actor, SKILL_ID, null);
+      if (marked === void 0 || damaged) return;
+      const targetName = ctx.players.find((player) => player.id === marked.id)?.name ?? marked.name;
+      if (actor.hand.length === 0 && actor.treasureCards.length === 0) {
+        logs.push(`${actor.name} 的【奋迅】：回合结束时未对 ${targetName} 造成过伤害，但没有牌可弃`);
         return;
       }
       const picked = await ctx.requestDiscardSelection(
         actor,
         1,
-        `【奋迅】：回合结束时未对 ${target.name} 造成过伤害，弃置一张牌`
+        `【奋迅】：回合结束时未对 ${targetName} 造成过伤害，弃置一张牌`
       );
       if (picked.length > 0) {
         await ctx.discardCards(picked, actor, "弃置", logs);
-        logs.push(`${actor.name} 的【奋迅】：回合结束时未对 ${target.name} 造成过伤害，弃置一张牌`);
+        logs.push(`${actor.name} 的【奋迅】：回合结束时未对 ${targetName} 造成过伤害，弃置一张牌`);
       }
     }
   }
